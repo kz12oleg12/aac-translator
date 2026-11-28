@@ -69,9 +69,28 @@ def ignored_words():
     return {normalize(w) for w in config.IGNORE_UI_WORDS} | _glossary.get("ignore", set())
 
 
+# обычные английские слова — не имена и не термины: в словарь их не берём, а попавшие туда — не применяем
+COMMON = set("""a an the i me my mine you your yours he him his she her hers it its we us our they them their
+this that these those there here who what which when where why how all any some no not yes yeah ok okay
+and or but if so then than too very just only also even still yet now again ever never always
+is am are was were be been being do does did done have has had will would shall should can could may might must
+go goes went gone come came get got make made take took give gave know knew think thought see saw look looked
+want need like let start stop help tell told say said find found keep kept put run ran turn try tried use used
+leave left right back up down in on at to for from by with without of off out over under into onto about after
+before again around away more most much many few little big small good bad new old long great first last next
+one two three four five six seven eight nine ten man woman boy girl people thing things time day night way
+please thanks thank sorry hello hi hey well oh ah wait come on sir lord lady miss mister master""".split())
+
+
+def is_common(en):
+    """Одно обычное английское слово (you, for, start…) — не название."""
+    w = (en or "").strip().lower()
+    return " " not in w and (w in COMMON or len(w) < 3)
+
+
 def glossary_for(text=None, limit=60):
     """Записи словаря, которые встречаются в тексте (или все, если текста нет)."""
-    items = glossary()
+    items = [(a, b) for a, b in glossary() if not is_common(a)]
     if text is not None:
         low = text.lower()
         items = [(a, b) for a, b in items if a.lower() in low]
@@ -89,7 +108,11 @@ def glossary_prompt(text=None):
 def glossary_apply_source(text):
     """Для Google/Microsoft: заменяем имена в оригинале на готовый перевод до отправки."""
     for a, b in glossary_for(text):
-        text = re.sub(rf"(?i)\b{re.escape(a)}\b", b, text)
+        if a[:1].isupper():
+            # имя или название: только как имя — с большой буквы (или КАПСОМ), а не обычное слово в середине фразы
+            text = re.sub(rf"\b(?:{re.escape(a)}|{re.escape(a.upper())})\b", b, text)
+        else:
+            text = re.sub(rf"(?i)\b{re.escape(a)}\b", b, text)
     return text
 
 
@@ -121,7 +144,7 @@ def learn(en, ru, what="название"):
         return False
     if not re.fullmatch(r"[A-Za-z][A-Za-z'’\- ]*", en) or not all(_RU.match(w) for w in ru.split()):
         return False
-    if _known(en):
+    if _known(en) or is_common(en):
         return False
     try:
         with open(GLOSSARY_FILE, encoding="utf-8-sig") as f:

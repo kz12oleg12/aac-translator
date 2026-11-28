@@ -3423,6 +3423,20 @@ def test_tune_pairs(monkey):
     assert {r["tr"] for r in rows if r["ed"]} == {"google", "deepl"}
 
 
+def test_glossary_common_words(monkey):
+    """Обычные слова (you, I, for, start) в словарь не попадают и в тексте не подменяются; имена — только как имена."""
+    from aac import glossary
+    if not hasattr(glossary, "is_common"):
+        print("   (в этой версии нет — пропуск)")
+        return
+    monkey(glossary, "glossary", lambda: [("You", "ты"), ("I", "я"), ("for", "за"), ("Start", "начинает"),
+                                          ("Mira", "Мира"), ("Heart Stone", "Камень Сердца")])
+    out = glossary.glossary_apply_source("Mira\nThere you are! I've been looking for the Heart Stone. Let's start.")
+    assert out == "Мира\nThere you are! I've been looking for the Камень Сердца. Let's start.", out
+    assert "you" not in glossary.glossary_prompt("you start for") and "Mira" in glossary.glossary_prompt("Mira")
+    assert glossary.is_common("You") and glossary.is_common("for") and not glossary.is_common("Fenwick")
+
+
 def test_netfix(monkey):
     """Рабочий VPN: Python доверяет сертификатам Windows (truststore), проверка сертификатов не отключается."""
     import ssl

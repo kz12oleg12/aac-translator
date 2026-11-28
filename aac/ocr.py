@@ -93,8 +93,8 @@ def _ocr_raw(img):
     _init_ocr()
     img = img.convert("RGB")
     scale = 1.0
-    # мелкий текст OCR читает хуже — увеличиваем
-    if img.height < 150:
+    # мелкий текст OCR читает хуже — увеличиваем (буквы m, w в мелком шрифте с засечками иначе рассыпаются: «Il'.»)
+    if img.height < 150 or (img.height < 400 and max(img.size) * 2 <= 2600):
         img = img.resize((img.width * 2, img.height * 2), Image.LANCZOS)
         scale = 2.0
     if _ocr_kind == "windows":
@@ -263,10 +263,14 @@ def _ocr_lines(img):
     if _ocr_kind != "windows" or not config.OCR_BRIGHT_PASS:
         return first
     try:
-        second = _clean_all(_ocr_raw(bright_text(img)))
+        big = img.resize((img.width * 2, img.height * 2), Image.LANCZOS) if img.height < 400 else img
+        raw = _ocr_raw(bright_text(big))
+        if big is not img:                        # рамки строк — в координатах исходной картинки
+            raw = [(t, tuple(v / 2 for v in b) if b else b) for t, b in raw]
+        second = _clean_all(raw)
     except Exception:
         return first
-    return second if text_score(second) > text_score(first) else first
+    return second if text_score(second) > text_score(first) + 2 else first
 
 
 def ocr_boxes(img):
