@@ -288,10 +288,27 @@ R.bench = () => {
         <div class="row" style="gap:6px;flex-wrap:wrap">${tag("кто", r.ed.speaker)}${tag("пол", {m: "мужской", f: "женский"}[r.ed.gender])}${tag("характер", {young: "молодой", old: "пожилой", child: "ребёнок", noble: "знатный", monster: "чудовище"}[r.ed.type])}${tag("настроение", {shout: "крик", whisper: "шёпот", question: "вопрос", sad: "грусть"}[r.ed.mood])}</div></div>`) : ""}
     </div>`;
   const scene = `<div class="card" style="padding:14px;display:flex;gap:12px;align-items:center">${ico("games", true)}
-    <span style="display:flex;flex-direction:column;gap:2px;flex-grow:1"><span style="font-weight:600">Тестовая сцена</span><span style="font-size:12px;color:var(--m);line-height:1.5">Окно «как в игре»: отрывок истории на 16 реплик — девушка, старуха, старик, барон, мальчик, каменный голем, торговец. Программа читает реплики с экрана; перевод и кем озвучено (пол, характер, голос) видно прямо в окне сцены. Следующая реплика — когда текущая дочитана</span></span>
+    <span style="display:flex;flex-direction:column;gap:2px;flex-grow:1"><span style="font-weight:600">Тестовая сцена</span><span style="font-size:12px;color:var(--m);line-height:1.5">Окно «как в игре»: история «Пропавший караван» — путешественница, алхимик, старый волшебник, наставница, мальчик, король, каменный голем. Программа читает реплики с экрана; перевод и кем озвучено (пол, характер, голос) видно прямо в окне сцены. Следующая реплика — когда текущая дочитана</span></span>
     <button class="btnp" style="padding:8px 18px;white-space:nowrap" data-a="tscene">Открыть сцену</button></div>`;
+  const T = D.tune || {};
+  const badge = t => `<span class="chip" style="height:22px;font-size:11px;padding:0 8px;${t == "лучшее качество" ? "background:var(--acc);color:#fff" : t == "быстро и хорошо" ? "background:#2f7d55;color:#fff" : ""}">${esc(t)}</span>`;
+  const cur = r => r.tr == D.main && (r.ed || "") == (D.cur_editor || "");
+  const trow = r => `<div style="display:grid;grid-template-columns:1fr 72px 64px 96px;gap:10px;align-items:center;padding:8px 0;border-top:.5px solid var(--line)">
+    <span style="display:flex;flex-direction:column;gap:4px;min-width:0"><span style="font-size:13px"><b style="font-weight:600">${esc(r.tr_name)}</b> <span style="color:var(--m)">+ ${esc(r.ed_name)}</span></span>${(r.badges || []).length || r.errors ? `<span class="row" style="gap:4px;flex-wrap:wrap">${(r.badges || []).map(badge).join("")}${r.errors ? `<span style="font-size:11px;color:var(--warn)">ошибок: ${r.errors}</span>` : ""}</span>` : ""}</span>
+    <span style="font-size:13px;text-align:right">${r.time} с</span>
+    <span style="font-size:15px;font-weight:600;text-align:right;color:${r.score == null ? "var(--f)" : r.score >= 8 ? "#5fd38d" : r.score >= 6 ? "var(--t2)" : "#e06c6c"}">${r.score == null ? "—" : r.score.toFixed(1)}</span>
+    ${cur(r) ? `<span style="font-size:12px;color:var(--m);text-align:right">сейчас так</span>` : `<button class="btn" style="height:30px;font-size:12px;padding:0 10px" data-a="tapply" data-tr="${esc(r.tr)}" data-ed="${esc(r.ed || "")}" data-n="${esc(r.tr_name)}">Применить</button>`}</div>`;
+  const tune = `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+    <div class="row" style="gap:12px">${ico("bench", true)}<span style="display:flex;flex-direction:column;gap:2px;flex-grow:1"><span style="font-weight:600">Подобрать связку переводчика и ИИ-редактора</span><span style="font-size:12px;color:var(--m);line-height:1.5">Все отмеченные ниже переводчики переводят одни и те же реплики, потом два лучших — с каждым ИИ-редактором. Самая сильная доступная нейросеть оценивает качество от 1 до 10, время — среднее на реплику (перевод + редактор). ${D.my_lines >= 3 ? `Реплики — ваши, из «Истории» (${Math.min(5, D.my_lines)})` : "Реплики — встроенные примеры (после игры можно на своих из «Истории»)"}. Займёт 1–3 минуты и потратит немного бесплатных лимитов</span></span>
+      <button class="btnp" style="padding:8px 18px;white-space:nowrap" data-a="trun" ${T.busy || !B.sel.length ? "disabled" : ""}>${T.busy ? "Подбираю…" : "Подобрать"}</button></div>
+    ${T.busy ? `<span style="font-size:13px;color:var(--acc2)">${esc(T.step || "…")}</span>` : ""}
+    ${T.error ? `<span style="font-size:12px;color:var(--warn)">${esc(T.error)}</span>` : ""}
+    ${(T.rows || []).length ? `<div class="lst"><div style="display:grid;grid-template-columns:1fr 72px 64px 96px;gap:10px;font-size:12px;color:var(--f);padding-bottom:4px"><span>Связка</span><span style="text-align:right">время</span><span style="text-align:right">оценка</span><span></span></div>${T.rows.map(trow).join("")}</div>
+      <span style="font-size:12px;color:var(--f)">Судья — ${esc(T.judge || "нет")}; ${esc(T.source || "")}, ${T.lines} шт. Оценка судьи — ориентир: он может слегка подсуживать «своей» нейросети. Время зависит от сети и нагрузки на сервис.</span>` : ""}
+  </div>`;
   return `<div style="display:flex;flex-direction:column;gap:4px"><h1>Проверка</h1><span class="subt">Проверить всё без игры: целую сцену с персонажами — или свою фразу сразу всеми переводчиками.</span></div>
   ${scene}
+  ${tune}
   <h2 style="font-size:15px;padding-top:6px">Своя фраза</h2>
   <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px">
     <span class="lbl">Текст на английском — как в игре: имя говорящего отдельной строкой</span>
@@ -310,6 +327,8 @@ HANDLERS.bsel = b => { const B = SUB.bench; B.src = $("bsrc").value; B.sel = b.c
 HANDLERS.tscene = () => act("test_scene");
 HANDLERS.brun = () => { const B = SUB.bench; B.src = $("bsrc").value; act("bench_run", {src: B.src, providers: B.sel, kind: B.kind}); };
 HANDLERS.bsay = b => act("bench_say", {text: b.dataset.t, g: b.dataset.g, k: b.dataset.k});
+HANDLERS.trun = () => act("tune_run", {providers: SUB.bench.sel, mine: true});
+HANDLERS.tapply = b => act("tune_apply", {tr: b.dataset.tr, ed: b.dataset.ed, tr_name: b.dataset.n});
 
 // ---------- переводчики ----------
 R.tr = () => {

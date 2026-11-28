@@ -3380,6 +3380,49 @@ def test_ignore_regions(monkey):
         core.apply_profile_regions({})
 
 
+def test_tune_pairs(monkey):
+    """Подбор связки: переводчики → судья → 2 лучших с каждым редактором → судья; время и оценка, метки."""
+    from aac import bench, translate, editor
+    if not hasattr(bench, "run_tune"):
+        print("   (в этой версии нет — пропуск)")
+        return
+    import time as _t
+    monkey(translate, "provider_has_key", lambda p: True)
+    monkey(editor, "_usable", lambda e: e in ("groq", "claude"))
+    monkey(bench, "_my_lines", lambda n=5: [])
+
+    def ask(pid, img, prompt):
+        _t.sleep({"google": 0.01, "deepl": 0.03, "offline": 0.0}[pid])
+        return {"google": "Перевод Google", "deepl": "Перевод DeepL", "offline": "плохо"}[pid]
+    monkey(translate, "_ask", ask)
+    monkey(translate, "clean_translation", lambda t, strict=False: t)
+
+    def ask_one(e, prompt):
+        if prompt.startswith("You are a strict judge"):
+            import re as _re
+            out = []
+            for l, t in _re.findall(r"^([A-Z])\) (.*)$", prompt, _re.M):
+                out.append(f"{l}: " + ("9" if "Claude" in t else "8" if "DeepL" in t or "Groq" in t
+                                       else "2" if "плохо" in t else "6"))
+            return "\n".join(out)
+        return "TEXT:\n" + ("Перевод Claude" if e == "claude" else "Перевод Groq") + "\nVOICE:\nx"
+    monkey(editor, "_ask_one", ask_one)
+    monkey(editor, "_clean", lambda new, old: new)
+    monkey(bench, "tune", {"busy": False, "step": "", "rows": [], "judge": "", "lines": 0, "source": "", "error": ""})
+    bench.run_tune(["google", "deepl", "offline"])
+    for _ in range(200):
+        if not bench.tune["busy"]:
+            break
+        _t.sleep(0.05)
+    rows = bench.tune["rows"]
+    assert bench.tune["judge"] == "Claude" and not bench.tune["error"], bench.tune
+    assert len(rows) == 3 + 2 * 2, rows                       # 3 без редактора + 2 лучших × 2 редактора
+    assert rows[0]["ed"] == "claude" and rows[0]["score"] == 9.0 and "лучшее качество" in rows[0]["badges"]
+    off = next(r for r in rows if r["tr"] == "offline")
+    assert off["score"] == 2.0 and "быстрее всех" in off["badges"]
+    assert {r["tr"] for r in rows if r["ed"]} == {"google", "deepl"}
+
+
 def test_netfix(monkey):
     """Рабочий VPN: Python доверяет сертификатам Windows (truststore), проверка сертификатов не отключается."""
     import ssl

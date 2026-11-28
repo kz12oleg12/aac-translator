@@ -320,7 +320,9 @@ def _s_bench():
     return {"providers": provs, "main": config.PROVIDER, "fallback": list(config.FALLBACK_PROVIDERS),
             "editor_on": config.EDITOR_ON, "editor": editor.name_of(editor.name()) if config.EDITOR_ON else "",
             "busy": bench.state["busy"], "src": bench.state["src"], "rows": bench.state["rows"],
-            "engine": config.TTS_ENGINE}
+            "engine": config.TTS_ENGINE, "tune": dict(bench.tune), "my_lines": len(bench._my_lines()),
+            "editors": [{"id": e, "name": editor.name_of(e)} for e in editor.EDITORS if _safe(lambda: editor._usable(e))],
+            "cur_editor": config.EDITOR if config.EDITOR_ON else ""}
 
 
 def _s_start():
@@ -531,6 +533,23 @@ def do(name, arg, app):
     elif name == "bench_run":
         from . import bench
         bench.run(str(a.get("src") or ""), list(a.get("providers") or []), a.get("kind") or "subs")
+    elif name == "tune_run":
+        from . import bench
+        bench.run_tune(list(a.get("providers") or []), None, bool(a.get("mine", True)))
+    elif name == "tune_apply":
+        from . import editor
+        tr, ed = a.get("tr"), a.get("ed") or ""
+        if tr:
+            config.PROVIDER = tr
+            config.FALLBACK_PROVIDERS = [f for f in config.FALLBACK_PROVIDERS if f != tr]
+            _save_providers()
+        config.EDITOR_ON = bool(ed) and ed in editor.EDITORS
+        if config.EDITOR_ON:
+            config.EDITOR = ed
+        core.save_settings(editor_on=config.EDITOR_ON, editor=config.EDITOR)
+        editor.reset()
+        core.log(f"Связка применена: переводит {a.get('tr_name') or tr}"
+                 + (f", ИИ-редактор — {editor.name_of(ed)}" if config.EDITOR_ON else ", без ИИ-редактора"), "ok")
     elif name == "bench_say":
         from . import tts
         from . import voices
