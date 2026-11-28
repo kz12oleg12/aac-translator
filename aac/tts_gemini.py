@@ -135,3 +135,7 @@ def synth(text, path, voice=None, style=""):
             core.log(f"Gemini TTS: голос работает ({model})", "ok")
         return path
     raise RuntimeError(last or "Gemini TTS не ответил")
+
+
+def main_voice():
+    return config.TTS_GEMINI_VOICE or DEFAULT_VOICE

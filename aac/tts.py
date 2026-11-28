@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 
-from . import config, core, tts_gemini, tts_silero, voices
+from . import config, core, tts_eleven, tts_gemini, tts_silero, voices
 
 # PowerShell-процесс, который держит синтезатор речи и читает команды построчно: «команда<TAB>текст».
 _PS_SCRIPT = r"""
@@ -286,7 +286,7 @@ def speak_subtitle(translation, seen=None, orig=None):
                     vp = None
     except Exception as e:
         core.log(f"Голоса персонажей: {e}", "error")
-    if config.TTS_ENGINE == "gemini":
+    if config.TTS_ENGINE in voices.EXPRESSIVE:
         vp = _gemini_vp(key, vp, info)
     if core.test_scene:
         _note_voice(key, vp, info)
@@ -301,7 +301,9 @@ last_voice = None      # для «Тестовой сцены»: кто и ка�
 
 
 def _gemini_vp(key, vp, info):
-    """Gemini TTS: (голос, 0, режиссёрская подсказка) — кто говорит и как, словами."""
+    """«Играющие» голоса (Gemini TTS, ElevenLabs): (голос, 0, режиссура) — кто говорит и как."""
+    eng = config.TTS_ENGINE if config.TTS_ENGINE in voices.EXPRESSIVE else "gemini"
+    mod = voices.expr(eng)
     c = {}
     if key:
         try:
@@ -319,9 +321,9 @@ def _gemini_vp(key, vp, info):
     elif vp and vp[0]:
         voice = vp[0]
     else:
-        voice = None if narrator else (voices.line_voice(g, kind, "gemini") or (None,))[0]
-    style = tts_gemini.style_for(g, kind, (info or {}).get("mood", ""), narrator=narrator)
-    return (voice or config.TTS_GEMINI_VOICE, 0, style)
+        voice = None if narrator else (voices.line_voice(g, kind, eng) or (None,))[0]
+    style = mod.style_for(g, kind, (info or {}).get("mood", ""), narrator=narrator)
+    return (voice or mod.main_voice(), 0, style)
 
 
 def _note_voice(key, vp, info):
@@ -337,7 +339,8 @@ def _note_voice(key, vp, info):
         kind = c.get("type") or (info or {}).get("type", "")
         eng = config.TTS_ENGINE
         pool = (dict(tts_silero.VOICES) if eng == "silero" else dict(NEURAL_VOICES) if eng == "neural"
-                else dict(tts_gemini.VOICES) if eng == "gemini" else {})
+                else dict(tts_gemini.VOICES) if eng == "gemini" else dict(tts_eleven.voice_list()) if eng == "eleven"
+                else {})
         if vp and vp[0]:
             vname = pool.get(vp[0], vp[0]).split(" — ")[0]
         else:
@@ -350,6 +353,8 @@ def _note_voice(key, vp, info):
                  f"голос {vname}" + (" · ниже" if shift < 0 else " · выше" if shift > 0 else "")]
         if eng == "gemini" and vp and len(vp) > 2:
             parts.append("Gemini: «" + vp[2].split(" as ", 1)[-1] + "»")
+        if eng == "eleven" and vp and len(vp) > 2 and vp[2]:
+            parts.append("ElevenLabs: " + vp[2])
         fb = getattr(tts_silero, "fallback", None)
         if eng == "silero" and vp and vp[0] and tts_silero.is_cis(vp[0]) and fb:
             parts.append(f"доп. голос не работает — звучит {tts_silero.voice_name(fb['base'])}")
@@ -676,6 +681,12 @@ def engine_ready():
             core.log("Gemini TTS: нет ключа Gemini (Переводчики → Gemini → «добавить ключ»). Пока читаю нейроголосом "
                      "Microsoft.", "warn")
         return tts_gemini.ready() or neural_available()
+    if config.TTS_ENGINE == "eleven":
+        if not tts_eleven.ready() and not _silero_warned.get("eleven"):
+            _silero_warned["eleven"] = True
+            core.log("ElevenLabs: нет ключа (Озвучка → ElevenLabs → «Ключ»). Пока читаю нейроголосом Microsoft.",
+                     "warn")
+        return tts_eleven.ready() or neural_available()
     if config.TTS_ENGINE == "silero":
         if tts_silero.installed():
             return True
@@ -924,7 +935,7 @@ class _Neural:
         self.q.put(("noop", None, -1))
 
     def _warm_step(self, player):
-        if self.warm_req and self.loop and config.TTS_ENGINE == "gemini":
+        if self.warm_req and self.loop and config.TTS_ENGINE in voices.EXPRESSIVE:
             self.warm_req = False                  # не тратим лимит Gemini на прогрев
             self.warmed = True
         if self.warm_req and self.loop:
@@ -953,7 +964,7 @@ class _Neural:
         extra = CATCHUP_RATE if faster else 0
         pv, pitch = tuple(voice_pitch[:2]) if voice_pitch else (None, 0)
         mood = mood_of(text)
-        if config.TTS_ENGINE == "gemini":
+        if config.TTS_ENGINE in voices.EXPRESSIVE:
             return self._gemini_coro(text, path_base, voice_pitch, mood, extra)
         if config.TTS_ENGINE == "silero":
             d_rate, d_pitch = MOOD_SILERO.get(mood, (0, 0))
@@ -975,30 +986,37 @@ class _Neural:
         return run()
 
     def _gemini_coro(self, text, path_base, voice_pitch, mood, extra):
-        """Gemini TTS; не вышло (лимит, сеть, ключ) — эта фраза нейроголосом Microsoft того же пола."""
-        voice = (voice_pitch[0] if voice_pitch else None) or config.TTS_GEMINI_VOICE
-        style = voice_pitch[2] if voice_pitch and len(voice_pitch) > 2 else tts_gemini.style_for("", "", "", True)
-        if mood == "excl" and "shout" not in style:
-            style += ", with energy"
-        elif mood == "pause" and "," not in style.split(" as ", 1)[-1]:
-            style += ", slowly with pauses"
+        """«Играющий» голос (Gemini TTS / ElevenLabs); не вышло (лимит, сеть, ключ) — эта фраза
+        нейроголосом Microsoft того же пола (файл «…_fb.mp3» — такой не кэшируем)."""
+        eng = config.TTS_ENGINE
+        mod = voices.expr(eng)
+        name = "Gemini TTS" if eng == "gemini" else "ElevenLabs"
+        voice = (voice_pitch[0] if voice_pitch else None) or mod.main_voice()
+        style = voice_pitch[2] if voice_pitch and len(voice_pitch) > 2 else mod.style_for("", "", "", True)
+        if eng == "gemini":
+            if mood == "excl" and "shout" not in style:
+                style += ", with energy"
+            elif mood == "pause" and "," not in style.split(" as ", 1)[-1]:
+                style += ", slowly with pauses"
+        out = path_base + (".wav" if eng == "gemini" else ".mp3")
 
         async def run():
             loop = asyncio.get_running_loop()
             try:
-                return await loop.run_in_executor(None, tts_gemini.synth, text, path_base + ".wav", voice, style)
+                return await loop.run_in_executor(None, mod.synth, text, out, voice, style)
             except Exception as e:
                 now = time.time()
-                if now - tts_gemini.state["warned"] > 60:
-                    tts_gemini.state["warned"] = now
-                    core.log(f"Gemini TTS: {str(e)[:160]} — эту реплику читаю нейроголосом Microsoft", "warn")
+                if now - mod.state["warned"] > 60:
+                    mod.state["warned"] = now
+                    core.log(f"{name}: {str(e)[:160]} — эту реплику читаю нейроголосом Microsoft", "warn")
                 if not neural_available():
                     raise
-                g = tts_gemini.GENDER.get(voice, "m")
+                g = tts_gemini.GENDER.get(voice) if eng == "gemini" else tts_eleven.gender_of(voice)
+                g = g or "m"
                 ev = voices.default_voice("neural", g) or voices.NEURAL_POOL[g][0]
                 t = re.sub(r"(?<=\w)\+|\+(?=[а-яёА-ЯЁ])", "", text)
-                await _synth_async(t, path_base + ".mp3", ev, _rate_str(extra))
-                return path_base + ".mp3"
+                await _synth_async(t, path_base + "_fb.mp3", ev, _rate_str(extra))
+                return path_base + "_fb.mp3"
         return run()
 
     def _synth_futs(self, chunks, tag, faster, voice_pitch):
@@ -1009,7 +1027,7 @@ class _Neural:
             if hit:
                 return hit, time.time()
             path = await self._synth_coro(c, base, faster, voice_pitch)
-            if not (config.TTS_ENGINE == "gemini" and not str(path).endswith(".wav")):   # запасной голос не кэшируем
+            if not str(path).endswith("_fb.mp3"):     # запасной голос (не вышло у Gemini/ElevenLabs) не кэшируем
                 _cache_put(key, path)
             return path, time.time()
         return [asyncio.run_coroutine_threadsafe(timed(c, os.path.join(self.dir, f"{tag}_{i}")), self.loop)
@@ -1017,7 +1035,7 @@ class _Neural:
 
     def _new_job(self, text, seen, gen, faster=False, voice_pitch=None, key=None):
         # Gemini играет реплику целиком (одна интонация на всю фразу) — режем только очень длинные
-        chunks = split_chunks(text, 500, 500) if config.TTS_ENGINE == "gemini" else split_chunks(text)
+        chunks = split_chunks(text, 500, 500) if config.TTS_ENGINE in voices.EXPRESSIVE else split_chunks(text)
         futs = self._synth_futs(chunks, f"g{gen % 4}", faster, voice_pitch)
         return {"gen": gen, "chunks": chunks, "futs": futs, "idx": 0, "cur": None, "next": None,
                 "seen": seen, "t0": time.time(), "dead": False, "faster": faster, "vp": voice_pitch, "key": key}
@@ -1248,4 +1266,6 @@ def voice_title():
         return tts_silero.label(config.TTS_SILERO_VOICE).split(" — ")[0] + " (Silero, офлайн)"
     if config.TTS_ENGINE == "gemini":
         return config.TTS_GEMINI_VOICE + " (Gemini TTS, онлайн)"
+    if config.TTS_ENGINE == "eleven":
+        return tts_eleven.label(tts_eleven.main_voice()).split(" (")[0] + " (ElevenLabs, онлайн)"
     return config.TTS_VOICE or "голос Windows по умолчанию"

@@ -14,6 +14,8 @@ KEYS = {
     "mistral": ("MISTRAL_API_KEY", "MISTRAL_API_KEY", "Mistral", "console.mistral.ai → API Keys"),
     "deepl": ("DEEPL_API_KEY", "DEEPL_API_KEY", "DeepL", "deepl.com → Аккаунт → API-ключи (план DeepL API Free)"),
     "claude": ("ANTHROPIC_API_KEY", "CLAUDE_API_KEY", "Claude", "console.anthropic.com → API Keys (платно)"),
+    "eleven": ("ELEVENLABS_API_KEY", "ELEVEN_API_KEY", "ElevenLabs",
+               "elevenlabs.io → слева внизу ваш профиль → API Keys → Create API Key"),
 }
 ALIASES = {"groq_ocr": "groq", "gemini_ocr": "gemini", "mistral_ocr": "mistral", "claude_ocr": "claude"}
 
@@ -141,6 +143,15 @@ def check(pid):
         elif k == "gemini":
             r = requests.get("https://generativelanguage.googleapis.com/v1beta/models",
                              headers={"x-goog-api-key": v}, timeout=15)
+        elif k == "eleven":
+            r = requests.get("https://api.elevenlabs.io/v1/user", headers={"xi-api-key": v}, timeout=15)
+            if r.status_code == 200:
+                try:
+                    sub = r.json().get("subscription") or {}
+                    left = int(sub.get("character_limit", 0)) - int(sub.get("character_count", 0))
+                    return True, f"ключ рабочий, осталось символов в этом месяце: {left}"
+                except Exception:
+                    pass
         elif k == "deepl":
             host = "api-free.deepl.com" if v.endswith(":fx") else "api.deepl.com"
             r = requests.get(f"https://{host}/v2/usage", headers={"Authorization": f"DeepL-Auth-Key {v}"},

@@ -180,6 +180,8 @@ def _voice_list(eng):
         return [{"id": v, "name": lab} for v, lab in tts.tts_silero.VOICES]
     if eng == "gemini":
         return [{"id": v, "name": lab} for v, lab in tts.tts_gemini.VOICES]
+    if eng == "eleven":
+        return [{"id": v, "name": lab} for v, lab in tts.tts_eleven.voice_list()]
     found = _win_voices["list"]
     if found is None:
         _win_voices["list"] = []
@@ -196,10 +198,12 @@ def _s_voice():
     from . import hotkeys, tts, voicepack, voices
     eng = config.TTS_ENGINE
     cur = {"neural": config.TTS_NEURAL_VOICE, "silero": config.TTS_SILERO_VOICE,
-           "gemini": config.TTS_GEMINI_VOICE}.get(eng, config.TTS_VOICE)
+           "gemini": config.TTS_GEMINI_VOICE,
+           "eleven": _safe(tts.tts_eleven.main_voice) or ""}.get(eng, config.TTS_VOICE)
     chars = []
     e2 = voices.ekey(eng)
     pool = dict(tts.tts_silero.VOICES) if e2 == "silero" else dict(tts.tts_gemini.VOICES) if e2 == "gemini" \
+        else dict(tts.tts_eleven.voice_list()) if e2 == "eleven" \
         else dict(tts.NEURAL_VOICES)
     for key, c in voices.all_chars()[:300]:
         g = voices.gender(c)
@@ -239,6 +243,8 @@ def _s_voice():
             "ed_stress_mode": config.EDITOR_STRESS_MODE if config.EDITOR_STRESS else "off",
             "ed_stress_local": not _safe(lambda: __import__("aac.editor", fromlist=["x"]).trusted_stress()),
             "gemini_key": bool(_safe(tts.tts_gemini.ready)),
+            "eleven_key": bool(_safe(tts.tts_eleven.ready)),
+            "eleven_masked": _safe(lambda: __import__("aac.keys", fromlist=["x"]).masked("eleven")) or "",
             "voice_only": {"on": config.VOICE_ONLY, "lang": config.VOICE_ONLY_LANG, "subs": config.VOICE_ONLY_SUBS},
             "stress": [{"k": k, "v": v} for k, v in reversed(list(core.SETTINGS.get("stress", {}).items()))][:300], "game": _clean(_safe(lambda: __import__("aac.profiles",
                                                                                          fromlist=["x"]).name()))}
@@ -418,7 +424,7 @@ def _save_tts():
     core.save_settings(tts_enabled=config.TTS_ENABLED, tts_read_name=config.TTS_READ_NAME,
                        tts_voice=config.TTS_VOICE, tts_engine=config.TTS_ENGINE,
                        tts_finish_line=config.TTS_FINISH_LINE, tts_neural_voice=config.TTS_NEURAL_VOICE,
-                       tts_gemini_voice=config.TTS_GEMINI_VOICE,
+                       tts_gemini_voice=config.TTS_GEMINI_VOICE, tts_eleven_voice=config.TTS_ELEVEN_VOICE,
                        tts_silero_voice=config.TTS_SILERO_VOICE, tts_rate=config.TTS_RATE,
                        tts_volume=config.TTS_VOLUME, tts_per_character=config.TTS_PER_CHARACTER,
                        tts_russian_only=config.TTS_RUSSIAN_ONLY)
@@ -620,7 +626,7 @@ def do(name, arg, app):
         if a.get("v") and not config.TTS_ENABLED:
             config.TTS_ENABLED = True              # без озвучки этот режим бессмыслен
             _save_tts()
-    elif name == "tts_engine" and a.get("v") in ("neural", "silero", "gemini", "windows"):
+    elif name == "tts_engine" and a.get("v") in ("neural", "silero", "gemini", "eleven", "windows"):
         from . import tts
         tts.stop()
         config.TTS_ENGINE = a["v"]
@@ -634,6 +640,8 @@ def do(name, arg, app):
             config.TTS_SILERO_VOICE = a.get("v") or config.TTS_SILERO_VOICE
         elif eng == "gemini":
             config.TTS_GEMINI_VOICE = a.get("v") or config.TTS_GEMINI_VOICE
+        elif eng == "eleven":
+            config.TTS_ELEVEN_VOICE = a.get("v") or config.TTS_ELEVEN_VOICE
         else:
             config.TTS_VOICE = a.get("v") or ""
         _save_tts()
@@ -651,7 +659,7 @@ def do(name, arg, app):
         _bg(tts.say_test, None, (str(a.get("v") or "").strip()[:300] or None))
     elif name == "voice_preview" and a.get("v") is not None:
         from . import tts
-        if config.TTS_ENGINE in ("neural", "silero", "gemini"):
+        if config.TTS_ENGINE in ("neural", "silero", "gemini", "eleven"):
             _bg(tts.say_test, (a["v"], 0), "Привет! Так звучит этот голос.")
         else:
             _bg(tts.say_test, None, "Привет! Так звучит этот голос.")
@@ -666,8 +674,8 @@ def do(name, arg, app):
         voices.set_default_voice(voices.ekey(), a["g"], a["v"])
     elif name == "main_test":
         from . import tts
-        if config.TTS_ENGINE == "gemini":
-            _bg(tts.say_test, (config.TTS_GEMINI_VOICE, 0, tts.tts_gemini.style_for("", "", "", True)),
+        if config.TTS_ENGINE in ("gemini", "eleven"):
+            _bg(tts.say_test, tts._gemini_vp(None, None, None),
                 "Так звучит голос рассказчика.")
         else:
             _bg(tts.say_test, None, "Так звучит голос рассказчика.")
@@ -691,8 +699,8 @@ def do(name, arg, app):
         g = a.get("g") if a.get("g") in ("m", "f") else "m"
         k = a.get("k") or ""
         vp = voices.line_voice(g, k) or None
-        if config.TTS_ENGINE == "gemini" and vp:
-            vp = (vp[0], 0, tts.tts_gemini.style_for(g, k))
+        if config.TTS_ENGINE in ("gemini", "eleven") and vp:
+            vp = (vp[0], 0, voices.expr(config.TTS_ENGINE).style_for(g, k))
         names = {"": "Обычный", "young": "Молодой", "old": "Пожилой", "child": "Ребёнок", "noble": "Знатный",
                  "monster": "Чудовище"}
         _bg(tts.say_test, vp, f"{names.get(k, '')} голос. Путник, постой! Мне нужна твоя помощь.")
@@ -719,7 +727,7 @@ def do(name, arg, app):
         from . import tts, voices
         e2 = voices.ekey()
         vp = voices.voice_for(a.get("key"), e2)
-        if e2 == "gemini":
+        if e2 in ("gemini", "eleven"):
             vp = tts._gemini_vp(a.get("key"), vp, None)
         _bg(tts.say_test, vp, f"{a.get('name', '')}. Привет, путник! Так звучит мой голос.")
     # --- история ---

@@ -48,7 +48,17 @@ class _SileroPool:
 
 
 SILERO_POOL = _SileroPool()
-ENGINES = ("neural", "silero", "gemini")
+ENGINES = ("neural", "silero", "gemini", "eleven")
+EXPRESSIVE = ("gemini", "eleven")       # «играющие» голоса: характер им говорится словами/тегами, высоту не сдвигаем
+
+
+def expr(engine):
+    """Модуль «играющего» движка: POOL, type_voice(g, kind), main_voice(), style_for()."""
+    if engine == "eleven":
+        from . import tts_eleven
+        return tts_eleven
+    from . import tts_gemini
+    return tts_gemini
 
 
 def ekey(engine=None):
@@ -60,9 +70,8 @@ def ekey(engine=None):
 def pool_of(engine, g):
     if engine == "silero":
         return SILERO_POOL[g]
-    if engine == "gemini":
-        from . import tts_gemini
-        return tts_gemini.POOL[g]
+    if engine in EXPRESSIVE:
+        return expr(engine).POOL[g]
     return NEURAL_POOL[g]
 NEURAL_PITCH = [-6, -3, 0, 3, 6]        # сдвиг высоты, Гц
 SILERO_PITCH = [-1, 0, 1]               # low / medium / high
@@ -416,7 +425,7 @@ TYPE_PITCH = {"neural": {"old": -18, "monster": -32, "child": 26, "young": 8, "n
               # звук потом растягивается/сжимается (tts_silero._timbre): ниже и медленнее или выше и быстрее
               "silero": {"old": -20, "monster": -30, "child": 20, "young": 10, "noble": -10},
               # Gemini высоту не сдвигаем: характер ему говорится словами (tts_gemini.style_for)
-              "gemini": {}}
+              "gemini": {}, "eleven": {}}
 
 
 def line_voice(g, kind, engine=None):
@@ -427,13 +436,12 @@ def line_voice(g, kind, engine=None):
         kind = ""
     if engine not in ENGINES or (g not in ("m", "f") and not kind):
         return None
-    if engine == "gemini":
-        from . import tts_gemini
+    if engine in EXPRESSIVE:
         if g not in ("m", "f"):
             return None
         k = "" if kind == "adult" else (kind or "")
         return (type_voice(engine, g, k) if k else "") or (default_voice(engine, g) if not k else "") \
-            or tts_gemini.type_voice(g, k), 0
+            or expr(engine).type_voice(g, k), 0
     shift = TYPE_PITCH["neural" if engine == "neural" else "silero"].get(kind, 0)
     if g not in ("m", "f"):
         return None if not shift else (None, shift)
@@ -534,19 +542,19 @@ def voice_for(key, engine=None, auto_only=False):
     if kind == "adult":
         kind = ""
     each = config.TTS_VARY_IN_GENDER          # «Каждому свой»: строка «обычный» — у каждого свой голос
-    if engine == "gemini":
-        from . import tts_gemini
+    if engine in EXPRESSIVE:
+        mod = expr(engine)
         if manual and not auto_only:
             return manual, 0
         tv = type_voice(engine, g, kind) if kind else ""
         if tv:
             return tv, 0
         if kind:
-            return tts_gemini.type_voice(g, kind), 0          # «авто» — голос, подходящий под характер
+            return mod.type_voice(g, kind), 0          # «авто» — голос, подходящий под характер
         dv = default_voice(engine, g)
         if not each:
-            return dv or tts_gemini.type_voice(g, ""), 0
-        pool = [v for v in tts_gemini.POOL[g] if v != config.TTS_GEMINI_VOICE]
+            return dv or mod.type_voice(g, ""), 0
+        pool = [v for v in mod.POOL[g] if v != mod.main_voice()] or list(mod.POOL[g])
         return pool[h % len(pool)], 0
     if engine == "neural":
         pool, pitches, main = NEURAL_POOL[g], NEURAL_PITCH, config.TTS_NEURAL_VOICE

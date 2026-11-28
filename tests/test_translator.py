@@ -3243,6 +3243,67 @@ def test_stress_modes(monkey):
     assert editor.stress_mode() == "off"
 
 
+def test_elevenlabs_tts(monkey):
+    """ElevenLabs: голоса из библиотеки, лучшая модель с русским, теги настроения; кончились символы — запасной голос."""
+    from aac import tts, tts_eleven, voices
+    sent = []
+
+    class R:
+        def __init__(self, code, data=None, text="", content=b""):
+            self.status_code, self._d, self.text, self.content = code, data, text, content
+
+        def json(self):
+            return self._d
+    lib = {"voices": [{"voice_id": "v_old", "name": "Bill", "labels": {"gender": "male", "age": "old"}},
+                      {"voice_id": "v_m", "name": "George", "labels": {"gender": "male", "age": "middle aged"}},
+                      {"voice_id": "v_deep", "name": "Arnold", "labels": {"gender": "male", "age": "middle_aged",
+                                                                          "description": "deep, gravelly"}},
+                      {"voice_id": "v_f", "name": "Sarah", "labels": {"gender": "female", "age": "young"}}],
+           "has_more": False}
+    models = [{"model_id": "eleven_multilingual_v2", "languages": [{"language_id": "ru"}]},
+              {"model_id": "eleven_v3", "languages": [{"language_id": "ru"}, {"language_id": "en"}]},
+              {"model_id": "eleven_english_v1", "languages": [{"language_id": "en"}]}]
+
+    def get(url, headers=None, params=None, timeout=None):
+        return R(200, lib if "voices" in url else models)
+
+    def post(url, headers=None, json=None, params=None, timeout=None):
+        sent.append((url, json))
+        return R(200, content=b"ID3" + b"x" * 2000)
+    monkey(tts_eleven.requests, "get", get)
+    monkey(tts_eleven.requests, "post", post)
+    monkey(tts_eleven.config, "ELEVEN_API_KEY", "sk_test_key_123")
+    monkey(tts_eleven, "state", {"voices": None, "t": 0.0, "model": None, "cool_until": 0.0, "out_until": 0.0,
+                                 "warned": 0.0, "ok": True})
+    tts_eleven.voices(refresh=True)
+    assert tts_eleven.POOL["f"] == ["v_f"] and tts_eleven.type_voice("m", "old") == "v_old"
+    assert tts_eleven.type_voice("m", "monster") == "v_deep" and tts_eleven.gender_of("v_f") == "f"
+    d = tempfile.mkdtemp(dir=TMP)
+    out = tts_eleven.synth("Стой, п+утник!", os.path.join(d, "a.mp3"), "v_old", tts_eleven.style_for("m", "old", "shout"))
+    url, body = sent[-1]
+    assert url.endswith("/v_old") and body["model_id"] == "eleven_v3" and body["language_code"] == "ru"
+    assert body["text"] == "[shouts] Стой, путник!" and os.path.getsize(out) > 500
+    # кончились символы — ошибка (озвучка возьмёт Microsoft), час не дёргаем
+    monkey(tts_eleven.requests, "post", lambda *a, **k: R(401, None, '{"detail":{"status":"quota_exceeded"}}'))
+    for _ in range(2):
+        try:
+            tts_eleven.synth("Ещё", os.path.join(d, "b.mp3"), "v_m")
+            assert False
+        except RuntimeError as e:
+            assert "символы" in str(e)
+    # персонажи: характер → голос из библиотеки
+    monkey(voices, "FILE", os.path.join(d, "characters.json"))
+    monkey(voices, "_data", {"loaded": True, "chars": {"bram": {"en": "Bram", "ai": "m", "type": "old"}}})
+    monkey(voices.config, "TTS_TYPE_ON", True)
+    monkey(voices.config, "TTS_TYPE_VOICES", {"neural": {}, "silero": {}, "gemini": {}, "eleven": {}})
+    monkey(voices.config, "TTS_DEFAULT_VOICES", {"neural": {}, "silero": {}, "gemini": {}, "eleven": {}})
+    assert voices.voice_for("bram", "eleven") == ("v_old", 0)
+    monkey(tts.config, "TTS_ENGINE", "eleven")
+    monkey(tts.config, "TTS_PER_CHARACTER", True)
+    vp = tts._gemini_vp("bram", voices.voice_for("bram", "eleven"), {"mood": "whisper"})
+    assert vp == ("v_old", 0, "[whispers]")
+
+
 def test_netfix(monkey):
     """Рабочий VPN: Python доверяет сертификатам Windows (truststore), проверка сертификатов не отключается."""
     import ssl
