@@ -1,12 +1,32 @@
-"""Приглушение игры, пока звучит озвучка: громкость только процесса игры (микшер Windows), потом — обратно."""
+"""Приглушение игры, пока звучит озвучка: громкость только процесса игры (микшер Windows), потом — обратно.
+
+Трогаем ТОЛЬКО громкость процесса текущей игры в микшере Windows (не устройства, не SteelSeries Sonar и
+другие программы). Исходная громкость запоминается один раз и записывается в файл: даже если программу
+закроют или она упадёт, пока игра приглушена, при следующем запуске громкость игры вернётся."""
+import json
 import os
 import threading
 
 from . import config, core
 
 _lock = threading.Lock()
-_saved = {}          # pid процесса игры → его громкость до приглушения
+_saved = {}          # имя процесса игры → его громкость до приглушения
 _on = False
+
+
+def _file():
+    return os.path.join(config.APP_DIR, "duck_restore.json")
+
+
+def _store():
+    try:
+        if _saved:
+            with open(_file(), "w", encoding="utf-8") as f:
+                json.dump(_saved, f)
+        elif os.path.exists(_file()):
+            os.remove(_file())
+    except Exception:
+        pass
 
 
 def _game_names():
@@ -17,20 +37,39 @@ def _game_names():
     return [e.lower() for e in p.get("exes", [])], (p.get("match") or "").lower()
 
 
-def _sessions():
+def _all_sessions():
     from pycaw.pycaw import AudioUtilities           # Windows; без pycaw просто не приглушаем
-    exes, match = _game_names()
-    if not exes and not match:
-        return []
     out = []
     for s in AudioUtilities.GetAllSessions():
         pr = s.Process
         if not pr or pr.pid == os.getpid():
             continue
-        name = (pr.name() or "").lower()
-        if name in exes or (match and match in name):
-            out.append(s)
+        try:
+            out.append(((pr.name() or "").lower(), s))
+        except Exception:
+            continue
     return out
+
+
+def _sessions():
+    exes, match = _game_names()
+    if not exes and not match:
+        return []
+    return [(n, s) for n, s in _all_sessions() if n in exes or (match and len(match) >= 4 and match in n)]
+
+
+def _restore_all():
+    """Вернуть громкость всем приглушённым процессам (по имени — переживает перезапуск игры и программы)."""
+    if not _saved:
+        return
+    for name, s in _all_sessions():
+        if name in _saved:
+            try:
+                s.SimpleAudioVolume.SetMasterVolume(float(_saved[name]), None)
+            except Exception:
+                pass
+    _saved.clear()
+    _store()
 
 
 def _worker(down):
@@ -45,17 +84,17 @@ def _worker(down):
             return
         try:
             if down:
-                for s in _sessions():
-                    v = s.SimpleAudioVolume
-                    cur = v.GetMasterVolume()
-                    _saved[s.Process.pid] = cur
-                    v.SetMasterVolume(cur * config.TTS_DUCK_LEVEL, None)
+                for name, s in _sessions():
+                    try:
+                        v = s.SimpleAudioVolume
+                        if name not in _saved:                 # исходную громкость запоминаем один раз —
+                            _saved[name] = v.GetMasterVolume()  # иначе приглушение «копилось» бы до нуля
+                        v.SetMasterVolume(_saved[name] * config.TTS_DUCK_LEVEL, None)
+                    except Exception:
+                        continue
+                _store()
             else:
-                for s in _sessions():
-                    pid = s.Process.pid
-                    if pid in _saved:
-                        s.SimpleAudioVolume.SetMasterVolume(_saved.pop(pid), None)
-                _saved.clear()
+                _restore_all()
             _on = down
         except Exception as e:
             print("duck:", e)
@@ -69,3 +108,28 @@ def set(down):
     if down == _on:
         return
     threading.Thread(target=_worker, args=(bool(down),), daemon=True).start()
+
+
+def restore_now():
+    """При выходе из программы и при запуске (если в прошлый раз закрылась, пока игра была приглушена)."""
+    global _on
+    try:
+        import comtypes
+        comtypes.CoInitialize()
+    except Exception:
+        pass
+    with _lock:
+        if not _saved:
+            try:
+                with open(_file(), encoding="utf-8") as f:
+                    _saved.update({str(k): float(v) for k, v in json.load(f).items()})
+            except Exception:
+                pass
+        if _saved:
+            names = ", ".join(_saved)
+            try:
+                _restore_all()
+                core.log(f"Громкость игры возвращена ({names})", "ok")
+            except Exception as e:
+                print("duck restore:", e)
+        _on = False

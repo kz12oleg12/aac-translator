@@ -49,6 +49,12 @@ def apply_view_settings():
         "editor_stress_mode") in ("names", "all") else config.EDITOR_STRESS_MODE
     config.TTS_PUNCT_PAUSES = bool(core.SETTINGS.get("tts_punct_pauses", config.TTS_PUNCT_PAUSES))
     config.TTS_DUCK = bool(core.SETTINGS.get("tts_duck", config.TTS_DUCK))
+    try:            # в прошлый раз программа закрылась, пока игра была приглушена, — вернуть её громкость
+        import threading as _th
+        from . import duck as _duck
+        _th.Thread(target=_duck.restore_now, daemon=True).start()
+    except Exception:
+        pass
     config.TTS_CACHE = bool(core.SETTINGS.get("tts_cache", config.TTS_CACHE))
     config.TTS_NO_WAIT = bool(core.SETTINGS.get("tts_no_wait", config.TTS_NO_WAIT))
     config.TTS_SKIP_FAST = bool(core.SETTINGS.get("tts_skip_fast", config.TTS_SKIP_FAST))

@@ -3437,6 +3437,41 @@ def test_glossary_common_words(monkey):
     assert glossary.is_common("You") and glossary.is_common("for") and not glossary.is_common("Fenwick")
 
 
+def test_duck_no_ratchet(monkey):
+    """Приглушение игры не «копится»: исходная громкость запоминается один раз и всегда возвращается."""
+    from aac import duck
+    if not hasattr(duck, "restore_now"):
+        print("   (в этой версии нет — пропуск)")
+        return
+
+    class Vol:
+        def __init__(self):
+            self.v = 0.8
+
+        def GetMasterVolume(self):
+            return self.v
+
+        def SetMasterVolume(self, v, ctx):
+            self.v = v
+    game, other = Vol(), Vol()
+    S = lambda v: type("S", (), {"SimpleAudioVolume": v})()
+    monkey(duck, "_all_sessions", lambda: [("seria.exe", S(game)), ("steelseriessonar.exe", S(other))])
+    monkey(duck, "_game_names", lambda: (["seria.exe"], ""))
+    monkey(duck, "_saved", {})
+    monkey(duck, "_on", False)
+    d = tempfile.mkdtemp(dir=TMP)
+    monkey(duck, "_file", lambda: os.path.join(d, "duck.json"))
+    monkey(duck.config, "TTS_DUCK_LEVEL", 0.3)
+    for _ in range(5):                      # много реплик подряд, вернуть не успели — не копится
+        duck._on = False
+        duck._worker(True)
+    assert abs(game.v - 0.24) < 1e-6 and other.v == 0.8, (game.v, other.v)   # чужие программы не трогаем
+    assert os.path.exists(os.path.join(d, "duck.json"))
+    duck._saved.clear()                     # программу закрыли, пока игра приглушена…
+    duck.restore_now()                      # …при следующем запуске громкость вернулась
+    assert abs(game.v - 0.8) < 1e-6 and not os.path.exists(os.path.join(d, "duck.json"))
+
+
 def test_netfix(monkey):
     """Рабочий VPN: Python доверяет сертификатам Windows (truststore), проверка сертификатов не отключается."""
     import ssl

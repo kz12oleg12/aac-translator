@@ -491,6 +491,11 @@ def say_test(voice_pitch=None, text=None):
 
 def shutdown():
     global _proc
+    try:
+        from . import duck
+        duck.restore_now()          # игра была приглушена — вернуть громкость перед выходом
+    except Exception:
+        pass
     _neural.quit()
     if _proc is not None:
         try:
