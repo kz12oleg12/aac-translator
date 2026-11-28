@@ -18,7 +18,12 @@ def grab(reg):
         mon = sct.monitors[1]
         box = {"left": reg[0], "top": reg[1], "width": reg[2], "height": reg[3]} if reg else mon
         shot = sct.grab(box)
-    return Image.frombytes("RGB", shot.size, shot.rgb)
+    img = Image.frombytes("RGB", shot.size, shot.rgb)
+    if reg:
+        from . import core
+        if core.ignore_rects:       # «Не переводить здесь» — эти куски экрана программа не видит вовсе
+            img = mask_out(img, reg, list(core.ignore_rects))
+    return img
 
 
 def mask_out(img, reg, other):

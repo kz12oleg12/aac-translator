@@ -114,6 +114,7 @@ def state():
         "modes": {
             "subs": {"ready": bool(core.region)},
             "subs2": {"ready": bool(getattr(core, "region2", None))},
+            "ignore": {"n": len(getattr(core, "ignore_rects", []) or [])},
             "answers": {"on": bool(getattr(core, "answers_auto", False)),
                         "ready": bool(getattr(core, "answers_region", None))},
             "chat": {"on": bool(getattr(core, "chat_auto", False)), "ready": bool(getattr(core, "chat_region", None))},
@@ -196,7 +197,7 @@ def _do(name, arg):
     from . import game, profiles, ui_overlay
     app = _state["app"]
     simple = {"auto", "tts", "toggle", "layout", "reset", "update_install", "update_check", "restart"}
-    picks = {"select", "select_answers", "select_subs2", "select_chat", "menu_learn"}
+    picks = {"select", "select_answers", "select_subs2", "select_chat", "menu_learn", "select_ignore"}
     if name in picks and app is not None:
         app.from_panel(name)                 # панель прячется, обводите поверх игры, потом она вернётся
     elif name in simple or name in picks:
@@ -207,6 +208,10 @@ def _do(name, arg):
         if not arg:
             core.events.put(("answers_hide", None))
         core.log("Автоперевод ответов " + ("включён" if arg else "выключен"), "ok")
+    elif name == "ignore_clear":
+        core.ignore_rects = []
+        core.save_settings(ignore_regions=[])
+        core.log("Области «Не переводить здесь» убраны", "ok")
     elif name == "chat":
         core.chat_auto = bool(arg)
         core.save_settings(chat_auto=core.chat_auto)

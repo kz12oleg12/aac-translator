@@ -32,7 +32,8 @@ SETTINGS = {}
 
 
 # ---------- настройки (запоминаем область) ----------
-PROFILE_KEYS = ("region", "region2", "answers_region", "chat_region", "menu_region")   # у каждой игры свои
+PROFILE_KEYS = ("region", "region2", "answers_region", "chat_region", "menu_region",   # у каждой игры свои
+                "ignore_regions")
 DEFAULT_PROFILE = "archeage"     # id пресета ArcheAge (его файлы — рядом с программой); не «главный», обычный
 active_profile = None            # пресет игры, которая сейчас запущена; None — игры нет («ждёт игру»)
 
@@ -57,13 +58,17 @@ def default_profiles(data=None):
 test_scene = False       # открыта «Тестовая сцена»: пресет не переключается на запущенные игры
 
 
+ignore_rects = []   # «Не переводить здесь»: куски экрана, которые закрашиваются на всех снимках (таймер, кнопки…)
+
+
 def apply_profile_regions(prof):
-    global region, answers_region, region2, chat_region, menu_region
+    global region, answers_region, region2, chat_region, menu_region, ignore_rects
     region = tuple(prof["region"]) if prof.get("region") else None
     answers_region = tuple(prof["answers_region"]) if prof.get("answers_region") else None
     region2 = tuple(prof["region2"]) if prof.get("region2") else None
     chat_region = tuple(prof["chat_region"]) if prof.get("chat_region") else None
     menu_region = tuple(prof["menu_region"]) if prof.get("menu_region") else None
+    ignore_rects = [tuple(r) for r in (prof.get("ignore_regions") or []) if r and len(r) == 4]
 
 
 def load_settings():

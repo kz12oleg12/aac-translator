@@ -821,6 +821,26 @@ class App:
             if ov.visible:
                 ov.fit()
 
+    def select_ignore_region(self):
+        """«Не переводить здесь»: обвести кусок экрана внутри (или рядом с) областью — таймер, кнопки,
+        логотип, имя игрока. Его программа больше не читает. Можно несколько; правый клик — убрать все."""
+        def done(reg):
+            if reg:
+                lst = (list(core.ignore_rects) + [tuple(reg)])[-12:]
+                core.ignore_rects = lst
+                core.save_settings(ignore_regions=[list(r) for r in lst])
+                core.log(f"Не переводить здесь: область {reg[2]}×{reg[3]} добавлена (всего {len(lst)}). "
+                         "Обвести ещё — та же кнопка; правый клик при обводке — убрать все.", "ok")
+                self.panel.refresh()
+
+        def clear():
+            core.ignore_rects = []
+            core.save_settings(ignore_regions=[])
+            core.log("Области «Не переводить здесь» убраны")
+            self.panel.refresh()
+        self.pick_area("Обведите то, что НЕ нужно переводить (таймер, кнопки, логотип, имя игрока…). "
+                       "Правый клик — убрать все такие области.", done, clear, game_area=True)
+
     def select_subs2_region(self):
         def done(reg):
             if reg:
@@ -1033,6 +1053,8 @@ class App:
                         self.subs.hide()
                 elif kind == "select_subs2":
                     self.select_subs2_region()
+                elif kind == "select_ignore":
+                    self.select_ignore_region()
                 elif kind == "select":
                     self.select_subs_region()
                 elif kind == "once_tts":

@@ -3344,6 +3344,42 @@ def test_openai_tts(monkey):
     assert vp[0] == "onyx" and "monster" in vp[2]
 
 
+def test_ignore_regions(monkey):
+    """«Не переводить здесь»: обведённые куски экрана закрашиваются на всех снимках; свои у каждой игры."""
+    from aac import capture, core
+    if not hasattr(core, "ignore_rects"):
+        print("   (в этой версии нет — пропуск)")
+        return
+
+    class Shot:
+        def __init__(self, box):
+            self.size = (box["width"], box["height"])
+            self.rgb = b"\xff" * (box["width"] * box["height"] * 3)
+
+    class FakeMSS:
+        monitors = [None, {"left": 0, "top": 0, "width": 100, "height": 100}]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def grab(self, box):
+            return Shot(box)
+    monkey(capture.mss, "mss", FakeMSS)
+    if hasattr(capture.mss, "MSS"):
+        monkey(capture.mss, "MSS", FakeMSS)
+    core.apply_profile_regions({"region": [10, 10, 50, 20], "ignore_regions": [[40, 10, 20, 20]]})
+    try:
+        img = capture.grab((10, 10, 50, 20))
+        assert img.getpixel((5, 5)) == (255, 255, 255) and img.getpixel((35, 5)) == (0, 0, 0)
+        core.apply_profile_regions({"region": [10, 10, 50, 20]})          # другая игра — без исключений
+        assert capture.grab((10, 10, 50, 20)).getpixel((35, 5)) == (255, 255, 255)
+    finally:
+        core.apply_profile_regions({})
+
+
 def test_netfix(monkey):
     """Рабочий VPN: Python доверяет сертификатам Windows (truststore), проверка сертификатов не отключается."""
     import ssl

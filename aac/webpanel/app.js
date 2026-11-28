@@ -140,6 +140,9 @@ R.home = () => {
     ${card("chat","chat","Чат",M.chat.ready ? "Переводится сам" : "Область не задана",M.chat.on,K.select_chat,true)}
     ${card("toggle","frame","Окна поверх игры","Показать или спрятать",true,K.toggle,false)}
     ${card("tts","voice","Озвучка","Читать вслух",M.tts.on,K.tts,true)}</div>
+  <div class="card" style="padding:12px 14px;display:flex;align-items:center;gap:12px">${ico("frame", (M.ignore || {}).n > 0)}
+    <div style="display:flex;flex-direction:column;gap:2px;flex-grow:1"><span style="font-weight:600">Не переводить здесь</span><span style="font-size:12px;color:var(--m)">${(M.ignore || {}).n ? `Областей: ${M.ignore.n} — программа их не читает (таймер, кнопки, имя игрока…)` : "Обведите то, что попадает в область, но переводить не нужно: таймер, кнопки, логотип"}</span></div>
+    ${(M.ignore || {}).n ? `<button class="btn" style="padding:6px 14px;height:34px;font-size:13px" data-act="ignore_clear">Убрать все</button>` : ""}<button class="btnp" style="padding:6px 14px;height:34px;font-size:13px;white-space:nowrap" data-act="select_ignore">Обвести</button></div>
   <div class="card" style="padding:12px 14px;display:flex;align-items:center;gap:12px">${ico("img")}
     <div style="display:flex;flex-direction:column;gap:2px;flex-grow:1"><span style="font-weight:600">Показывать на трансляции</span><span style="font-size:12px;color:var(--m)">Зрители в Discord, OBS и на записи экрана видят переводы. Панель и журнал скрыты</span></div>
     ${sw(s.stream, 'data-a="stream"')}</div>
