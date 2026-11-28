@@ -47,6 +47,7 @@ FLAGS = {  # переключатели: имя → (атрибут config, кл
     "tts_punct": ("TTS_PUNCT_PAUSES", "tts_punct_pauses", "tts"),
     "tts_cache": ("TTS_CACHE", "tts_cache", "tts"),
     "ed_stress": ("EDITOR_STRESS", "editor_stress", None),
+    "tts_type_on": ("TTS_TYPE_ON", "tts_type_on", None),
     "ed_strict": ("EDITOR_STRICT", "editor_strict", None),
     "ed_shot": ("EDITOR_SCENE_IMAGE", "editor_scene_image", None),
     "tts_read_name": ("TTS_READ_NAME", "tts_read_name", "tts"),
@@ -234,6 +235,7 @@ def _s_voice():
             "chars": chars, "char_voices": vpool,
             "type_voices": _type_voices(),
             "ed_stress": config.EDITOR_STRESS,
+            "tts_type_on": config.TTS_TYPE_ON,
             "ed_stress_mode": config.EDITOR_STRESS_MODE if config.EDITOR_STRESS else "off",
             "ed_stress_local": not _safe(lambda: __import__("aac.editor", fromlist=["x"]).trusted_stress()),
             "gemini_key": bool(_safe(tts.tts_gemini.ready)),
@@ -662,6 +664,13 @@ def do(name, arg, app):
     elif name == "gender_voice" and a.get("g") in ("m", "f") and a.get("v"):
         from . import voices
         voices.set_default_voice(voices.ekey(), a["g"], a["v"])
+    elif name == "main_test":
+        from . import tts
+        if config.TTS_ENGINE == "gemini":
+            _bg(tts.say_test, (config.TTS_GEMINI_VOICE, 0, tts.tts_gemini.style_for("", "", "", True)),
+                "Так звучит голос рассказчика.")
+        else:
+            _bg(tts.say_test, None, "Так звучит голос рассказчика.")
     elif name == "gender_test" and a.get("g") in ("m", "f"):
         from . import tts, voices
         e2 = voices.ekey()

@@ -312,7 +312,7 @@ def _gemini_vp(key, vp, info):
             c = {}
     g = voices.gender(c) if c else (info or {}).get("gender", "")
     kind = c.get("type") or (info or {}).get("type", "")
-    kind = "" if kind == "adult" else kind
+    kind = "" if kind == "adult" or not config.TTS_TYPE_ON else kind
     narrator = not key and not (info or {}).get("speaker") and not (info or {}).get("gender")
     if not config.TTS_PER_CHARACTER:
         voice = None                               # «один голос для всех» — основной голос, но играет роль

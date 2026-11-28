@@ -69,6 +69,7 @@ def apply_view_settings():
     config.TTS_ENGINE = str(core.SETTINGS.get("tts_engine", config.TTS_ENGINE))
     config.TTS_NEURAL_VOICE = str(core.SETTINGS.get("tts_neural_voice", config.TTS_NEURAL_VOICE))
     config.TTS_GEMINI_VOICE = str(core.SETTINGS.get("tts_gemini_voice", config.TTS_GEMINI_VOICE))
+    config.TTS_TYPE_ON = bool(core.SETTINGS.get("tts_type_on", config.TTS_TYPE_ON))
     config.VOICE_ONLY = bool(core.SETTINGS.get("voice_only", config.VOICE_ONLY))
     config.VOICE_ONLY_LANG = "en" if core.SETTINGS.get("voice_only_lang") == "en" else "ru"
     config.VOICE_ONLY_SUBS = bool(core.SETTINGS.get("voice_only_subs", config.VOICE_ONLY_SUBS))

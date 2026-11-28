@@ -423,6 +423,8 @@ def line_voice(g, kind, engine=None):
     """Голос для реплики без известного персонажа, когда ИИ-редактор понял пол и характер говорящего
     (старик, чудовище, ребёнок…): голос нужного пола со сдвигом высоты. None — читать как обычно."""
     engine = engine or config.TTS_ENGINE
+    if not config.TTS_TYPE_ON:
+        kind = ""
     if engine not in ENGINES or (g not in ("m", "f") and not kind):
         return None
     if engine == "gemini":
@@ -527,43 +529,40 @@ def voice_for(key, engine=None, auto_only=False):
         g = gender(c)
         manual = c.get(f"voice_{engine}")
     h = zlib.crc32(key.encode("utf-8"))
+    # «Голос по возрасту и характеру» выключен — характер не учитываем вовсе (только пол)
+    kind = c.get("type", "") if config.TTS_TYPE_ON else ""
+    if kind == "adult":
+        kind = ""
+    each = config.TTS_VARY_IN_GENDER          # «Каждому свой»: строка «обычный» — у каждого свой голос
     if engine == "gemini":
         from . import tts_gemini
-        kind = "" if c.get("type") == "adult" else c.get("type", "")
         if manual and not auto_only:
             return manual, 0
         tv = type_voice(engine, g, kind) if kind else ""
         if tv:
             return tv, 0
+        if kind:
+            return tts_gemini.type_voice(g, kind), 0          # «авто» — голос, подходящий под характер
         dv = default_voice(engine, g)
-        if dv and not kind:
-            return dv, 0
-        if kind or not config.TTS_VARY_IN_GENDER:
-            return tts_gemini.type_voice(g, kind) if kind or not dv else dv, 0
+        if not each:
+            return dv or tts_gemini.type_voice(g, ""), 0
         pool = [v for v in tts_gemini.POOL[g] if v != config.TTS_GEMINI_VOICE]
         return pool[h % len(pool)], 0
     if engine == "neural":
         pool, pitches, main = NEURAL_POOL[g], NEURAL_PITCH, config.TTS_NEURAL_VOICE
     else:
         pool, pitches, main = SILERO_POOL.auto(g), SILERO_PITCH, config.TTS_SILERO_VOICE
-    kind = c.get("type", "")
-    if kind == "adult":
-        kind = ""
     shift = TYPE_PITCH["neural" if engine == "neural" else "silero"].get(kind, 0)
     if manual and not auto_only:
         return manual, shift
-    # таблица «Характер → голос»: выбранный вами голос звучит как есть, без сдвигов высоты
+    # таблица «Возраст и характер → голос»: выбранный вами голос звучит как есть, без сдвигов высоты
     tv = type_voice(engine, g, kind) if kind else ""
     if tv:
         return tv, 0
-    dv = default_voice(engine, g)              # строка «обычный»
-    if dv and not kind:
-        return dv, 0                           # характер не понят или обычный — голос строки «обычный»
-    if dv or not config.TTS_VARY_IN_GENDER:
-        # «авто» у характера — голос строки «обычный» со сдвигом высоты
-        # «один голос на всех мужчин и один на всех женщин» — из настроек (или первый из списка)
-        return (dv or pool[0]), shift
-    # «обычный» не выбран и «у каждого свой голос» — подбираем персонажу голос из списка
+    if not each:
+        # «По полу»: голос строки «обычный»; у характера «авто» — он же, чуть ниже или выше
+        return (default_voice(engine, g) or pool[0]), shift
+    # «Каждому свой» — подбираем персонажу голос из списка;
     # основной голос (которым читается рассказчик) персонажам — пореже: ставим его в конец очереди
     pool = [v for v in pool if v != main] + [v for v in pool if v == main]
     if config.TTS_RUSSIAN_ONLY and engine == "neural":

@@ -3029,7 +3029,8 @@ def test_type_table_rules(monkey):
         "tim": {"en": "Tim", "ai": "m", "type": "child"}, "gorran": {"en": "Gorran", "ai": "m"},
         "rob": {"en": "Rob", "ai": "m", "type": "adult"}, "bram": {"en": "Bram", "ai": "m", "type": "old"},
         "ann": {"en": "Ann", "ai": "f", "type": "young"}}})
-    monkey(voices.config, "TTS_VARY_IN_GENDER", True)
+    monkey(voices.config, "TTS_VARY_IN_GENDER", False)                # «По полу»
+    monkey(voices.config, "TTS_TYPE_ON", True)
     monkey(voices.config, "TTS_TYPE_VOICES", {"neural": {}, "silero": {"m_child": "ru_vika", "m_old": ""}})
     monkey(voices.config, "TTS_DEFAULT_VOICES", {"neural": {}, "silero": {"m": "eugene", "f": "xenia"}})
     v = lambda k: voices.voice_for(k, "silero")
@@ -3038,8 +3039,14 @@ def test_type_table_rules(monkey):
     assert v("rob") == ("eugene", 0), v("rob")
     assert v("bram")[0] == "eugene" and v("bram")[1] < 0     # «авто» — «обычный» ниже
     assert v("ann")[0] == "xenia"
-    monkey(voices.config, "TTS_DEFAULT_VOICES", {"neural": {}, "silero": {}})
-    assert v("gorran")[0] in voices.SILERO_POOL.auto("m"), "«обычный» не выбран — у каждого свой"
+    monkey(voices.config, "TTS_TYPE_ON", False)               # «Голос по возрасту и характеру» выключен
+    assert v("tim") == ("eugene", 0) and v("bram") == ("eugene", 0)
+    monkey(voices.config, "TTS_TYPE_ON", True)
+    monkey(voices.config, "TTS_VARY_IN_GENDER", True)         # «Каждому свой»: «обычный» не мешает
+    assert v("tim") == ("ru_vika", 0), "таблица характеров работает и тут"
+    assert v("gorran")[0] in voices.SILERO_POOL.auto("m")
+    others = {voices.voice_for(k, "silero")[0] for k in ("gorran", "rob")}
+    assert others <= set(voices.SILERO_POOL.auto("m"))
 
 
 def test_gemini_tts(monkey):
@@ -3092,6 +3099,7 @@ def test_gemini_tts(monkey):
                                                         "ys": {"en": "Ysolde", "ai": "f", "type": "old"}}})
     monkey(voices.config, "TTS_TYPE_VOICES", {"neural": {}, "silero": {}, "gemini": {"f_old": "Sulafat"}})
     monkey(voices.config, "TTS_DEFAULT_VOICES", {"neural": {}, "silero": {}, "gemini": {}})
+    monkey(voices.config, "TTS_TYPE_ON", True)
     assert voices.voice_for("pip", "gemini") == ("Fenrir", 0)
     assert voices.voice_for("ys", "gemini") == ("Sulafat", 0)
     monkey(tts.config, "TTS_ENGINE", "gemini")
