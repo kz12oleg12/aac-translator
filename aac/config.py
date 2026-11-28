@@ -4,7 +4,7 @@
 import os
 
 
-VERSION = "16.07"
+VERSION = "16.08"
 import sys as _sys
 FROZEN = bool(getattr(_sys, "frozen", False))      # собранная программа (AAC Translator.exe), без Python
 # папка программы (настройки, словарь, история, иконки): рядом с .exe или с aac_translator.py
@@ -62,6 +62,7 @@ GROQ_TEXT_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-2
 # Ключ: https://platform.claude.com -> API Keys (нужно пополнить баланс, хватит $5)
 CLAUDE_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "ВСТАВЬТЕ_СЮДА_КЛЮЧ_CLAUDE")
 ELEVEN_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "")
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 CLAUDE_MODEL = "claude-haiku-5-5"       # самая быстрая и дешёвая модель Claude
 # цены Haiku 5.5, $ за миллион токенов (запросы до 100k токенов) — для счётчика расходов в панели
 CLAUDE_PRICE_IN = 0.10
@@ -233,6 +234,7 @@ TTS_NEURAL_VOICE = "ru-RU-SvetlanaNeural"
 TTS_GEMINI_VOICE = "Charon"           # Gemini TTS: голос рассказчика и реплик без имени
 TTS_GEMINI_MODEL = "gemini-3.1-flash-tts-preview"
 TTS_ELEVEN_VOICE = ""                 # ElevenLabs: голос рассказчика ("" — первый мужской из вашей библиотеки)
+TTS_OPENAI_VOICE = "fable"            # OpenAI gpt-4o-mini-tts: голос рассказчика
 TTS_ELEVEN_MODEL = ""                 # "" — самая выразительная из доступных (v4 → v3 → Multilingual v2)
 TTS_SILERO_VOICE = "xenia"   # офлайн-голос Silero: xenia, baya, kseniya, aidar, eugene
 TTS_VOICE = ""             # имя голоса Windows ("" — голос по умолчанию)
@@ -251,9 +253,9 @@ TTS_EXPRESSIVE = True      # интонация: «!» — живее и гро�
 TTS_VARY_IN_GENDER = True  # у каждого мужчины/женщины свой голос; выкл — всем мужчинам один, всем женщинам один
 # голос для всех мужчин и для всех женщин (по движкам) — когда TTS_VARY_IN_GENDER выключено
 TTS_TYPE_ON = True        # «Голос по возрасту и характеру»: ребёнок, старик, чудовище… — свой голос
-TTS_TYPE_VOICES = {"neural": {}, "silero": {}, "gemini": {}, "eleven": {}}   # голос для характера: {"m_old": "eugene", …}; нет — голос пола
+TTS_TYPE_VOICES = {"neural": {}, "silero": {}, "gemini": {}, "eleven": {}, "openai": {}}   # голос для характера: {"m_old": "eugene", …}; нет — голос пола
 TTS_DEFAULT_VOICES = {"neural": {"m": "", "f": ""}, "silero": {"m": "", "f": ""}, "gemini": {"m": "", "f": ""},
-                      "eleven": {"m": "", "f": ""}}   # персонажам — только русские голоса (без многоязычных с акцентом)
+                      "eleven": {"m": "", "f": ""}, "openai": {"m": "", "f": ""}}   # персонажам — только русские голоса (без многоязычных с акцентом)
 TTS_READ_NAME = False      # читать имя говорящего перед репликой
 
 # Слова интерфейса игры, которые попадают в область, но переводить их не нужно (кнопки и т.п.).

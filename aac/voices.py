@@ -48,8 +48,8 @@ class _SileroPool:
 
 
 SILERO_POOL = _SileroPool()
-ENGINES = ("neural", "silero", "gemini", "eleven")
-EXPRESSIVE = ("gemini", "eleven")       # «играющие» голоса: характер им говорится словами/тегами, высоту не сдвигаем
+ENGINES = ("neural", "silero", "gemini", "eleven", "openai")
+EXPRESSIVE = ("gemini", "eleven", "openai")       # «играющие» голоса: характер им говорится словами/тегами, высоту не сдвигаем
 
 
 def expr(engine):
@@ -57,6 +57,9 @@ def expr(engine):
     if engine == "eleven":
         from . import tts_eleven
         return tts_eleven
+    if engine == "openai":
+        from . import tts_openai
+        return tts_openai
     from . import tts_gemini
     return tts_gemini
 
@@ -425,7 +428,7 @@ TYPE_PITCH = {"neural": {"old": -18, "monster": -32, "child": 26, "young": 8, "n
               # звук потом растягивается/сжимается (tts_silero._timbre): ниже и медленнее или выше и быстрее
               "silero": {"old": -20, "monster": -30, "child": 20, "young": 10, "noble": -10},
               # Gemini высоту не сдвигаем: характер ему говорится словами (tts_gemini.style_for)
-              "gemini": {}, "eleven": {}}
+              "gemini": {}, "eleven": {}, "openai": {}}
 
 
 def line_voice(g, kind, engine=None):

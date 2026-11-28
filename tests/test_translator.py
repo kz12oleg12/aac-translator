@@ -3304,6 +3304,46 @@ def test_elevenlabs_tts(monkey):
     assert vp == ("v_old", 0, "[whispers]")
 
 
+def test_openai_tts(monkey):
+    """OpenAI gpt-4o-mini-tts: указания, как читать; голос по характеру; кончились деньги — запасной голос."""
+    from aac import tts, tts_openai, voices
+    sent = []
+
+    class R:
+        def __init__(self, code, text="", content=b""):
+            self.status_code, self.text, self.content = code, text, content
+
+    def post(url, headers=None, json=None, timeout=None):
+        sent.append(json)
+        return R(200, content=b"ID3" + b"x" * 2000)
+    monkey(tts_openai.requests, "post", post)
+    monkey(tts_openai.config, "OPENAI_API_KEY", "sk-test-key-123")
+    monkey(tts_openai, "state", {"cool_until": 0.0, "out_until": 0.0, "warned": 0.0, "ok": True})
+    d = tempfile.mkdtemp(dir=TMP)
+    out = tts_openai.synth("Привет, п+утник!", os.path.join(d, "a.mp3"), "onyx",
+                           tts_openai.style_for("m", "monster", "shout"))
+    b = sent[-1]
+    assert b["model"] == "gpt-4o-mini-tts" and b["voice"] == "onyx" and b["input"] == "Привет, путник!"
+    assert "monster" in b["instructions"] and "shouting" in b["instructions"] and os.path.getsize(out) > 500
+    monkey(tts_openai.requests, "post", lambda *a, **k: R(429, '{"error":{"code":"insufficient_quota"}}'))
+    for _ in range(2):
+        try:
+            tts_openai.synth("Ещё", os.path.join(d, "b.mp3"), "ash")
+            assert False
+        except RuntimeError as e:
+            assert "деньги" in str(e)
+    monkey(voices, "FILE", os.path.join(d, "characters.json"))
+    monkey(voices, "_data", {"loaded": True, "chars": {"golem": {"en": "Golem", "ai": "m", "type": "monster"}}})
+    monkey(voices.config, "TTS_TYPE_ON", True)
+    monkey(voices.config, "TTS_TYPE_VOICES", {k: {} for k in voices.ENGINES})
+    monkey(voices.config, "TTS_DEFAULT_VOICES", {k: {} for k in voices.ENGINES})
+    assert voices.voice_for("golem", "openai") == ("onyx", 0)
+    monkey(tts.config, "TTS_ENGINE", "openai")
+    monkey(tts.config, "TTS_PER_CHARACTER", True)
+    vp = tts._gemini_vp("golem", voices.voice_for("golem", "openai"), None)
+    assert vp[0] == "onyx" and "monster" in vp[2]
+
+
 def test_netfix(monkey):
     """Рабочий VPN: Python доверяет сертификатам Windows (truststore), проверка сертификатов не отключается."""
     import ssl

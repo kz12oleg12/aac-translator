@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 
-from . import config, core, tts_eleven, tts_gemini, tts_silero, voices
+from . import config, core, tts_eleven, tts_gemini, tts_openai, tts_silero, voices
 
 # PowerShell-процесс, который держит синтезатор речи и читает команды построчно: «команда<TAB>текст».
 _PS_SCRIPT = r"""
@@ -340,7 +340,7 @@ def _note_voice(key, vp, info):
         eng = config.TTS_ENGINE
         pool = (dict(tts_silero.VOICES) if eng == "silero" else dict(NEURAL_VOICES) if eng == "neural"
                 else dict(tts_gemini.VOICES) if eng == "gemini" else dict(tts_eleven.voice_list()) if eng == "eleven"
-                else {})
+                else dict(tts_openai.VOICES) if eng == "openai" else {})
         if vp and vp[0]:
             vname = pool.get(vp[0], vp[0]).split(" — ")[0]
         else:
@@ -351,8 +351,8 @@ def _note_voice(key, vp, info):
                  (voices.TYPE_NAMES.get(kind, kind) + (f" ({c['type_src']})" if c.get("type_src") else "")) if kind
                  else ("характер: обычный" if key else ""),
                  f"голос {vname}" + (" · ниже" if shift < 0 else " · выше" if shift > 0 else "")]
-        if eng == "gemini" and vp and len(vp) > 2:
-            parts.append("Gemini: «" + vp[2].split(" as ", 1)[-1] + "»")
+        if eng in ("gemini", "openai") and vp and len(vp) > 2:
+            parts.append(("Gemini" if eng == "gemini" else "OpenAI") + ": «" + vp[2].split(" as ", 1)[-1] + "»")
         if eng == "eleven" and vp and len(vp) > 2 and vp[2]:
             parts.append("ElevenLabs: " + vp[2])
         fb = getattr(tts_silero, "fallback", None)
@@ -687,6 +687,11 @@ def engine_ready():
             core.log("ElevenLabs: нет ключа (Озвучка → ElevenLabs → «Ключ»). Пока читаю нейроголосом Microsoft.",
                      "warn")
         return tts_eleven.ready() or neural_available()
+    if config.TTS_ENGINE == "openai":
+        if not tts_openai.ready() and not _silero_warned.get("openai"):
+            _silero_warned["openai"] = True
+            core.log("OpenAI TTS: нет ключа (Озвучка → OpenAI → «Ключ»). Пока читаю нейроголосом Microsoft.", "warn")
+        return tts_openai.ready() or neural_available()
     if config.TTS_ENGINE == "silero":
         if tts_silero.installed():
             return True
@@ -990,10 +995,10 @@ class _Neural:
         нейроголосом Microsoft того же пола (файл «…_fb.mp3» — такой не кэшируем)."""
         eng = config.TTS_ENGINE
         mod = voices.expr(eng)
-        name = "Gemini TTS" if eng == "gemini" else "ElevenLabs"
+        name = {"gemini": "Gemini TTS", "eleven": "ElevenLabs", "openai": "OpenAI TTS"}[eng]
         voice = (voice_pitch[0] if voice_pitch else None) or mod.main_voice()
         style = voice_pitch[2] if voice_pitch and len(voice_pitch) > 2 else mod.style_for("", "", "", True)
-        if eng == "gemini":
+        if eng in ("gemini", "openai"):
             if mood == "excl" and "shout" not in style:
                 style += ", with energy"
             elif mood == "pause" and "," not in style.split(" as ", 1)[-1]:
@@ -1011,7 +1016,7 @@ class _Neural:
                     core.log(f"{name}: {str(e)[:160]} — эту реплику читаю нейроголосом Microsoft", "warn")
                 if not neural_available():
                     raise
-                g = tts_gemini.GENDER.get(voice) if eng == "gemini" else tts_eleven.gender_of(voice)
+                g = tts_eleven.gender_of(voice) if eng == "eleven" else mod.GENDER.get(voice)
                 g = g or "m"
                 ev = voices.default_voice("neural", g) or voices.NEURAL_POOL[g][0]
                 t = re.sub(r"(?<=\w)\+|\+(?=[а-яёА-ЯЁ])", "", text)
@@ -1268,4 +1273,6 @@ def voice_title():
         return config.TTS_GEMINI_VOICE + " (Gemini TTS, онлайн)"
     if config.TTS_ENGINE == "eleven":
         return tts_eleven.label(tts_eleven.main_voice()).split(" (")[0] + " (ElevenLabs, онлайн)"
+    if config.TTS_ENGINE == "openai":
+        return tts_openai.label(tts_openai.main_voice()).split(" — ")[0] + " (OpenAI TTS, онлайн)"
     return config.TTS_VOICE or "голос Windows по умолчанию"

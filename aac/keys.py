@@ -14,6 +14,8 @@ KEYS = {
     "mistral": ("MISTRAL_API_KEY", "MISTRAL_API_KEY", "Mistral", "console.mistral.ai → API Keys"),
     "deepl": ("DEEPL_API_KEY", "DEEPL_API_KEY", "DeepL", "deepl.com → Аккаунт → API-ключи (план DeepL API Free)"),
     "claude": ("ANTHROPIC_API_KEY", "CLAUDE_API_KEY", "Claude", "console.anthropic.com → API Keys (платно)"),
+    "openai": ("OPENAI_API_KEY", "OPENAI_API_KEY", "OpenAI",
+               "platform.openai.com → API keys → Create new secret key (и пополните баланс в Billing)"),
     "eleven": ("ELEVENLABS_API_KEY", "ELEVEN_API_KEY", "ElevenLabs",
                "elevenlabs.io → слева внизу ваш профиль → API Keys → Create API Key"),
 }
@@ -143,6 +145,9 @@ def check(pid):
         elif k == "gemini":
             r = requests.get("https://generativelanguage.googleapis.com/v1beta/models",
                              headers={"x-goog-api-key": v}, timeout=15)
+        elif k == "openai":
+            r = requests.get("https://api.openai.com/v1/models", headers={"Authorization": f"Bearer {v}"},
+                             timeout=15)
         elif k == "eleven":
             r = requests.get("https://api.elevenlabs.io/v1/user", headers={"xi-api-key": v}, timeout=15)
             if r.status_code == 200:
