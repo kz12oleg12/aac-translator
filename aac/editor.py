@@ -34,9 +34,7 @@ If there is no real error — return the draft exactly as it is.
 - never include the speaker's name (not as a prefix, not on its own line); no brackets, no markup, no emoji;
 - write numbers, fractions, percents, "x2", "HP", "lvl", "3/5" etc. as Russian words, correctly declined;
 - write any remaining Latin words in Russian letters the way they are pronounced;
-- put "+" right before the stressed vowel ONLY in character names, place names and invented game words
-  (Арг+ус, Эмберх+олд); never mark ordinary Russian words — the voice knows their stress;
-- use punctuation for natural pauses and intonation (commas, «—», «…», «!», «?»);
+{stress_rule}- use punctuation for natural pauses and intonation (commas, «—», «…», «!», «?»);
 - if the line is longer than about {maxlen} characters, condense VOICE to the essential meaning.
 {voice_only}
 Also guess who is speaking (if a name is visible or obvious from context), their gender, the mood,
@@ -182,6 +180,26 @@ def _ask(prompt):
     raise core.ApiError("нет доступного редактора")
 
 
+STRESS_RULES = {
+    "names": '- put "+" right before the stressed vowel ONLY in character names, place names and invented game words\n'
+             '  (Арг+ус, Эмберх+олд); never mark ordinary Russian words — the voice knows their stress;\n',
+    "all": '- put "+" right before the stressed vowel in EVERY word of two or more syllables — names, places,\n'
+           '  invented game words and ordinary words alike (Он вошёл в з+амок и з+апер дв+ерь на зам+ок); be careful\n'
+           '  with homographs and forms that change stress (м+ука/мук+а, в+ыйти/выход+ить, г+ород/город+а);\n'
+           '  one "+" per word, none in one-syllable words; keep «ё» as «ё»;\n',
+    "off": '- do not put any stress marks;\n',
+}
+
+
+def stress_mode():
+    """Ударения ИИ-редактора: "names" — только имена и термины, "all" — во всех словах, "off" — нет.
+    Маленькие локальные модели ставят их почти наугад — от них не берём."""
+    m = config.EDITOR_STRESS_MODE if config.EDITOR_STRESS else "off"
+    if m != "off" and not trusted_stress():
+        return "off"
+    return m if m in STRESS_RULES else "names"
+
+
 def build_prompt(src, draft, kind):
     game, about = _game()
     gl = glossary.glossary_prompt(src)
@@ -198,7 +216,7 @@ def build_prompt(src, draft, kind):
         st = (st + "\n" if st else "") + bad
     return PROMPT.format(
         game=game, about=(f"About the game: {about}\n" if about else ""),
-        maxlen=config.EDITOR_VOICE_MAX,
+        maxlen=config.EDITOR_VOICE_MAX, stress_rule=STRESS_RULES[stress_mode()],
         voice_only=("These are reply options of a dialogue menu: in VOICE keep them as separate lines without numbers.\n"
                     if kind == "answers" else ""),
         stress=(st + "\n" if st else ""),
@@ -390,8 +408,11 @@ def filter_stress(voice):
     import re
     if not voice or "+" not in voice:
         return voice
-    if not config.EDITOR_STRESS or not trusted_stress():
+    mode = stress_mode()
+    if mode == "off":
         return voice.replace("+", "")
+    if mode == "all":
+        return voice                                   # все ударения — как поставил редактор
     keep = _name_words(voice)
     out, pos = [], 0
     for m in re.finditer(r"\+", voice):
@@ -408,7 +429,7 @@ def _learn_stress(voice):
     import re
     d = _stress_map()
     changed = False
-    if not trusted_stress() or not config.EDITOR_STRESS:
+    if stress_mode() == "off":
         return
     spans = _name_words(voice)
     for m in re.finditer(r"[А-Яа-яЁё+]+", voice):

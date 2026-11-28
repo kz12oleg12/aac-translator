@@ -234,6 +234,8 @@ def _s_voice():
             "chars": chars, "char_voices": vpool,
             "type_voices": _type_voices(),
             "ed_stress": config.EDITOR_STRESS,
+            "ed_stress_mode": config.EDITOR_STRESS_MODE if config.EDITOR_STRESS else "off",
+            "ed_stress_local": not _safe(lambda: __import__("aac.editor", fromlist=["x"]).trusted_stress()),
             "gemini_key": bool(_safe(tts.tts_gemini.ready)),
             "voice_only": {"on": config.VOICE_ONLY, "lang": config.VOICE_ONLY_LANG, "subs": config.VOICE_ONLY_SUBS},
             "stress": [{"k": k, "v": v} for k, v in reversed(list(core.SETTINGS.get("stress", {}).items()))][:300], "game": _clean(_safe(lambda: __import__("aac.profiles",
@@ -602,6 +604,13 @@ def do(name, arg, app):
         if not config.TTS_ENABLED:
             tts.stop()
         _save_tts()
+    elif name == "ed_stress_mode" and a.get("v") in ("off", "names", "all"):
+        config.EDITOR_STRESS = a["v"] != "off"
+        if a["v"] != "off":
+            config.EDITOR_STRESS_MODE = a["v"]
+        core.save_settings(editor_stress=config.EDITOR_STRESS, editor_stress_mode=config.EDITOR_STRESS_MODE)
+        core.log("Ударения от ИИ-редактора: " + {"off": "выключены", "names": "только в именах и терминах",
+                                                 "all": "во всех словах"}[a["v"]], "ok")
     elif name == "voice_only":
         from . import profiles as _p
         _p.set_voice_only(on=a.get("v") if "v" in a else None, lang=a.get("lang"),

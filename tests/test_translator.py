@@ -3213,6 +3213,28 @@ def test_tts_growing_line(monkey):
     assert said[-1] == other
 
 
+def test_stress_modes(monkey):
+    """Ударения ИИ-редактора: выкл / только имена / во всех словах; правило в подсказке редактору меняется."""
+    from aac import editor
+    if not hasattr(editor, "stress_mode"):
+        print("   (в этой версии нет — пропуск)")
+        return
+    monkey(editor, "trusted_stress", lambda: True)
+    monkey(editor, "_known_names", lambda: set())
+    v = "Он вошёл в з+амок Арг+уса и запер двер+ь."
+    monkey(editor.config, "EDITOR_STRESS", True)
+    monkey(editor.config, "EDITOR_STRESS_MODE", "all")
+    assert editor.filter_stress(v) == v and "EVERY word" in editor.STRESS_RULES[editor.stress_mode()]
+    monkey(editor.config, "EDITOR_STRESS_MODE", "names")
+    assert editor.filter_stress(v) == "Он вошёл в замок Арг+уса и запер дверь."
+    monkey(editor.config, "EDITOR_STRESS", False)
+    assert editor.stress_mode() == "off" and "+" not in editor.filter_stress(v)
+    monkey(editor.config, "EDITOR_STRESS", True)
+    monkey(editor.config, "EDITOR_STRESS_MODE", "all")
+    monkey(editor, "trusted_stress", lambda: False)                     # локальная модель — не берём
+    assert editor.stress_mode() == "off"
+
+
 def test_netfix(monkey):
     """Рабочий VPN: Python доверяет сертификатам Windows (truststore), проверка сертификатов не отключается."""
     import ssl

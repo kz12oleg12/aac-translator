@@ -45,6 +45,8 @@ def apply_view_settings():
     config.TTS_VOICE = str(core.SETTINGS.get("tts_voice", config.TTS_VOICE))
     config.EDITOR_STRICT = bool(core.SETTINGS.get("editor_strict", config.EDITOR_STRICT))
     config.EDITOR_STRESS = bool(core.SETTINGS.get("editor_stress", config.EDITOR_STRESS))
+    config.EDITOR_STRESS_MODE = core.SETTINGS.get("editor_stress_mode") if core.SETTINGS.get(
+        "editor_stress_mode") in ("names", "all") else config.EDITOR_STRESS_MODE
     config.TTS_PUNCT_PAUSES = bool(core.SETTINGS.get("tts_punct_pauses", config.TTS_PUNCT_PAUSES))
     config.TTS_DUCK = bool(core.SETTINGS.get("tts_duck", config.TTS_DUCK))
     config.TTS_CACHE = bool(core.SETTINGS.get("tts_cache", config.TTS_CACHE))

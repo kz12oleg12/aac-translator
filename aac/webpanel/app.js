@@ -456,7 +456,7 @@ function voiceTab() {
   </div>
   <h2 style="font-size:15px;padding-top:6px">Ударения</h2>
   <div class="card" style="padding:14px 18px;display:flex;flex-direction:column;gap:8px">
-    <div class="row" style="gap:12px"><span style="display:flex;flex-direction:column;gap:2px;flex-grow:1"><span style="font-size:13px">Ударения от ИИ-редактора в именах</span><span style="font-size:12px;color:var(--m)">Только в именах персонажей, местах и выдуманных словах — обычные слова голос ударяет сам. От локальной модели (LM Studio, Ollama) не берутся: она ставит их почти наугад</span></span>${sw(D.ed_stress, 'data-a="flag" data-n="ed_stress"')}</div>
+    <div style="display:flex;flex-direction:column;gap:8px"><span style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px">Ударения от ИИ-редактора</span><span style="font-size:12px;color:var(--m)">${D.ed_stress_mode == "all" ? "Редактор ставит ударение в каждом слове, в том числе в омографах (зáмок / замóк). Слышно в Silero; голоса Microsoft и Gemini ставят ударения сами" : D.ed_stress_mode == "names" ? "Только в именах персонажей, местах и выдуманных словах — обычные слова голос ударяет сам" : "Ударения ставит сам голос"}${D.ed_stress_local ? ". <span style=\"color:var(--warn)\">От локальной модели (LM Studio, Ollama) не берутся: она ставит их почти наугад</span>" : ""}</span></span><div class="seg">${[["off","выкл"],["names","в именах"],["all","во всех словах"]].map(([id, t]) => `<button data-a="ed_stress_mode" data-v="${id}" ${D.ed_stress_mode == id ? 'aria-pressed="true" class="on"' : ""}>${t}</button>`).join("")}</div></div>
     <span style="font-size:12px;color:var(--m)">Запомненные ударения звучат так всегда. Неверное — поправьте («+» перед ударной гласной) или забудьте. Работает для голосов Silero.</span>
     ${D.stress.length ? `<div class="lst">${D.stress.map(x => `<div class="row" style="padding:6px 0;gap:10px"><span style="flex-grow:1;font-size:14px">${esc(x.v.replace(/\+(.)/, (m, c) => c.toUpperCase()))}</span><input class="inp" style="width:170px;height:32px" value="${esc(x.v)}" data-c="strs" data-k="${esc(x.k)}"><button class="ib" style="color:var(--acc2)" title="Прослушать" data-a="strp" data-v="${esc(x.v)}">${svg("play", 14)}</button><button class="ib" title="Забыть" data-a="strd" data-k="${esc(x.k)}">${svg("x", 14)}</button></div>`).join("")}</div>` : `<span style="font-size:13px;color:var(--f)">Пока пусто — появятся, когда редактор встретит имена в игре.</span>`}
     ${D.stress.length ? `<button class="btn" style="align-self:flex-start" data-a="strclr">Забыть все (${D.stress.length})</button>` : ""}
@@ -482,6 +482,7 @@ HANDLERS.von = b => act("tts_on", b.getAttribute("aria-checked") != "true");
 HANDLERS.veng = b => act("tts_engine", b.dataset.v);
 HANDLERS.vonly = b => act("voice_only", { v: b.getAttribute("aria-checked") != "true" });
 HANDLERS.vonly_lang = b => act("voice_only", { lang: b.dataset.v });
+HANDLERS.ed_stress_mode = b => act("ed_stress_mode", b.dataset.v);
 HANDLERS.vonly_subs = b => act("voice_only", { subs: b.getAttribute("aria-checked") != "true" });
 HANDLERS.vvoice = b => act("tts_voice", b.value);
 HANDLERS.vrate = b => act("tts_rate", +b.value);
