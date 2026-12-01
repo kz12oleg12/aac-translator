@@ -115,6 +115,7 @@ def state():
             "subs": {"ready": bool(core.region)},
             "subs2": {"ready": bool(getattr(core, "region2", None))},
             "ignore": {"n": len(getattr(core, "ignore_rects", []) or [])},
+            "skip_options": bool(getattr(__import__("aac.config", fromlist=["x"]), "SKIP_OPTIONS", False)),
             "answers": {"on": bool(getattr(core, "answers_auto", False)),
                         "ready": bool(getattr(core, "answers_region", None))},
             "chat": {"on": bool(getattr(core, "chat_auto", False)), "ready": bool(getattr(core, "chat_region", None))},
@@ -208,6 +209,14 @@ def _do(name, arg):
         if not arg:
             core.events.put(("answers_hide", None))
         core.log("Автоперевод ответов " + ("включён" if arg else "выключен"), "ok")
+    elif name == "skip_options":
+        from . import config as _cfg
+        _cfg.SKIP_OPTIONS = bool(arg)
+        profs = profiles.all_profiles()
+        if core.active_profile in profs:
+            profs[core.active_profile]["skip_options"] = _cfg.SKIP_OPTIONS
+            core.save_settings(profiles=profs)
+        core.log("Варианты ответа в окне реплик: " + ("не читаю — только реплику и имя" if arg else "читаю как обычный текст"), "ok")
     elif name == "ignore_clear":
         core.ignore_rects = []
         core.save_settings(ignore_regions=[])

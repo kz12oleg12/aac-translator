@@ -258,19 +258,97 @@ def text_score(lines):
 
 def _ocr_lines(img):
     """Две попытки: картинка как есть и «только светлый текст» — берём ту, что больше похожа на текст.
-    На пёстром фоне вторая читает строку целиком, где первая теряет буквы («окси» вместо «Фокси»)."""
-    first = _clean_all(_ocr_raw(img))
-    if _ocr_kind != "windows" or not config.OCR_BRIGHT_PASS:
-        return first
+    На пёстром фоне вторая читает строку целиком, где первая теряет буквы («окси» вместо «Фокси»).
+    В окне реплик игры, где под репликой сразу варианты ответа, варианты отбрасываются (skip_options)."""
+    raw1 = _ocr_raw(img)
+    raw = raw1
+    if _ocr_kind == "windows" and config.OCR_BRIGHT_PASS:
+        try:
+            big = img.resize((img.width * 2, img.height * 2), Image.LANCZOS) if img.height < 400 else img
+            raw2 = _ocr_raw(bright_text(big))
+            if big is not img:                        # рамки строк — в координатах исходной картинки
+                raw2 = [(t, tuple(v / 2 for v in b) if b else b) for t, b in raw2]
+            if text_score(_clean_all(raw2)) > text_score(_clean_all(raw1)) + 2:
+                raw = raw2
+        except Exception:
+            pass
+    if skip_options_now():
+        raw = drop_options(img, raw)
+    return _clean_all(raw)
+
+
+# ---------- варианты ответа в том же окне, что и реплика ----------
+_ctx = threading.local()
+
+
+class subs_reading:
+    """with ocr.subs_reading(): — читаем область реплик (только там отбрасываем варианты ответа)."""
+
+    def __init__(self, on=True):
+        self.on = on
+
+    def __enter__(self):
+        self.prev = getattr(_ctx, "subs", False)
+        _ctx.subs = self.on
+
+    def __exit__(self, *a):
+        _ctx.subs = self.prev
+
+
+def skip_options_now():
+    return bool(config.SKIP_OPTIONS and getattr(_ctx, "subs", False))
+
+
+def _gold_rule(a, ys):
+    """Есть ли на этих строках пикселей длинная золотистая черта (рамка выделенного варианта)."""
+    best = 0.0
+    for y in ys:
+        if 0 <= y < a.shape[0]:
+            row = a[y]
+            g = (row[:, 0] > 140) & (row[:, 0] - row[:, 2] > 50) & (row[:, 1] > 80)
+            best = max(best, float(g.mean()))
+    return best
+
+
+def drop_options(img, raw):
+    """Отбросить строки-варианты ответа: тусклые (серые) строки и выделенный вариант (между двумя
+    золотистыми чертами). Реплика (белая) и имя (цветное) остаются. Остался одно имя — текста нет."""
     try:
-        big = img.resize((img.width * 2, img.height * 2), Image.LANCZOS) if img.height < 400 else img
-        raw = _ocr_raw(bright_text(big))
-        if big is not img:                        # рамки строк — в координатах исходной картинки
-            raw = [(t, tuple(v / 2 for v in b) if b else b) for t, b in raw]
-        second = _clean_all(raw)
-    except Exception:
-        return first
-    return second if text_score(second) > text_score(first) + 2 else first
+        import numpy as np
+    except ImportError:
+        return raw
+    a = np.asarray(img.convert("RGB")).astype(np.int16)
+    info = []
+    for t, b in raw:
+        if not b:
+            info.append((t, b, None, None, False))
+            continue
+        x0, y0, x1, y1 = (max(0, int(v)) for v in b)
+        band = a[y0:max(y0 + 1, y1), x0:max(x0 + 1, x1)]
+        if band.size == 0:
+            info.append((t, b, None, None, False))
+            continue
+        lum = band.mean(2)
+        top = float(np.percentile(lum, 92))
+        bright = lum >= top
+        sat = float((band.max(2) - band.min(2))[bright].mean()) if bright.any() else 0.0
+        h = max(4, y1 - y0)
+        ring = _gold_rule(a, range(y0 - int(0.7 * h), y0)) > 0.35 and _gold_rule(a, range(y1, y1 + int(0.7 * h))) > 0.35
+        info.append((t, b, top, sat, ring))
+    plain = [i[2] for i in info if i[2] is not None and i[3] < 60]          # не цветные строки (не имя)
+    ref = max(plain) if plain else 255
+    out, dropped = [], 0
+    for t, b, top, sat, ring in info:
+        grey = top is not None and sat < 60 and (top < 170 or top < 0.72 * ref)
+        if ring or grey:
+            dropped += 1
+            continue
+        out.append((t, b))
+    if dropped and len(out) == 1:
+        t = out[0][0].strip()
+        if len(t.split()) <= 4 and not re.search(r"[.!?…,:;]", t):
+            return []                    # осталось только имя над вариантами — реплики нет
+    return out
 
 
 def ocr_boxes(img):

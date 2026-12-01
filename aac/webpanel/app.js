@@ -143,6 +143,9 @@ R.home = () => {
   <div class="card" style="padding:12px 14px;display:flex;align-items:center;gap:12px">${ico("frame", (M.ignore || {}).n > 0)}
     <div style="display:flex;flex-direction:column;gap:2px;flex-grow:1"><span style="font-weight:600">Не переводить здесь</span><span style="font-size:12px;color:var(--m)">${(M.ignore || {}).n ? `Областей: ${M.ignore.n} — программа их не читает (таймер, кнопки, имя игрока…)` : "Обведите то, что попадает в область, но переводить не нужно: таймер, кнопки, логотип"}</span></div>
     ${(M.ignore || {}).n ? `<button class="btn" style="padding:6px 14px;height:34px;font-size:13px" data-act="ignore_clear">Убрать все</button>` : ""}<button class="btnp" style="padding:6px 14px;height:34px;font-size:13px;white-space:nowrap" data-act="select_ignore">Обвести</button></div>
+  <div class="card" style="padding:12px 14px;display:flex;align-items:center;gap:12px">${ico("ans", M.skip_options)}
+    <div style="display:flex;flex-direction:column;gap:2px;flex-grow:1"><span style="font-weight:600">Варианты ответа под репликой — не читать</span><span style="font-size:12px;color:var(--m)">Для игр, где ответы стоят в том же окне сразу под репликой: тусклые и выделенный вариант пропускаются, читаются реплика и имя. Своё у каждой игры</span></div>
+    ${sw(M.skip_options, 'data-a="skipopt"')}</div>
   <div class="card" style="padding:12px 14px;display:flex;align-items:center;gap:12px">${ico("img")}
     <div style="display:flex;flex-direction:column;gap:2px;flex-grow:1"><span style="font-weight:600">Показывать на трансляции</span><span style="font-size:12px;color:var(--m)">Зрители в Discord, OBS и на записи экрана видят переводы. Панель и журнал скрыты</span></div>
     ${sw(s.stream, 'data-a="stream"')}</div>
@@ -522,6 +525,7 @@ HANDLERS.vtesti = b => { SUB.vtest = b.value; };
 HANDLERS.vplay = () => act("tts_test", $("vtest") ? $("vtest").value : "");
 HANDLERS.vmode = b => act("voice_mode", b.dataset.v);
 HANDLERS.gvoice = b => act("gender_voice", {g: b.dataset.g, v: b.value});
+HANDLERS.skipopt = b => act("skip_options", b.getAttribute("aria-checked") != "true");
 HANDLERS.main_test = () => act("main_test");
 HANDLERS.elkey = () => keyDlg("eleven");
 HANDLERS.oakey = () => keyDlg("openai");

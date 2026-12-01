@@ -55,7 +55,8 @@ def translate_subs_once():
         core.events.put(("busy", ("Субтитры", True)))     # «⏳» в заголовке окна субтитров
         img = capture.mask_out(capture.grab(core.region), core.region,
                                [core.answers_region, core.region2] + list(core.own_rects))
-        with tcache.fresh():
+        from . import ocr as _ocr
+        with tcache.fresh(), _ocr.subs_reading():
             text, err = translate.subs_text(img, config.PROMPT)
         core.events.put(("busy", ("Субтитры", False)))
         if err == "rate":
@@ -329,8 +330,10 @@ class Watcher:
                 prompt = self.make_prompt()
                 core.events.put(("busy", (self.name, True)))
                 self.working.set()
-                text, err = (translate.subs_text(img, prompt) if self.show_event == "text"
-                             else translate.safe_translate(img, prompt))
+                from . import ocr as _ocr
+                with _ocr.subs_reading(self.show_event == "text"):
+                    text, err = (translate.subs_text(img, prompt) if self.show_event == "text"
+                                 else translate.safe_translate(img, prompt))
                 self.working.clear()
                 core.events.put(("busy", (self.name, False)))
                 if err == "rate":

@@ -3472,6 +3472,36 @@ def test_duck_no_ratchet(monkey):
     assert abs(game.v - 0.8) < 1e-6 and not os.path.exists(os.path.join(d, "duck.json"))
 
 
+def test_skip_options(monkey):
+    """Варианты ответа под репликой: тусклые и выделенный (между золотыми чертами) отбрасываются, реплика и имя — нет."""
+    from aac import ocr
+    if not hasattr(ocr, "drop_options"):
+        print("   (в этой версии нет — пропуск)")
+        return
+    from PIL import Image, ImageDraw
+    img = Image.new("RGB", (600, 260), (28, 26, 24))
+    d = ImageDraw.Draw(img)
+    d.rectangle([150, 10, 450, 30], fill=(214, 150, 60))          # имя — золотое
+    d.rectangle([30, 50, 560, 70], fill=(235, 235, 230))          # реплика — белая
+    d.line([20, 88, 580, 88], fill=(200, 140, 50), width=2)       # рамка выделенного варианта
+    d.rectangle([70, 96, 300, 114], fill=(236, 236, 232))         # выделенный вариант — белый
+    d.line([20, 122, 580, 122], fill=(200, 140, 50), width=2)
+    d.rectangle([70, 140, 260, 158], fill=(120, 120, 118))        # тусклый вариант
+    raw = [("Певица Стали", (150, 10, 450, 30)), ("Нашёл что-то, не так ли?", (30, 50, 560, 70)),
+           ("Пусть сталь поёт", (70, 96, 300, 114)), ("Прощайте", (70, 140, 260, 158))]
+    assert [t for t, _ in ocr.drop_options(img, raw)] == ["Певица Стали", "Нашёл что-то, не так ли?"]
+    assert ocr.drop_options(img, [raw[0], raw[2], raw[3]]) == []          # только имя и варианты — реплики нет
+    plain = Image.new("RGB", (600, 120), (40, 90, 30))
+    ImageDraw.Draw(plain).rectangle([30, 20, 560, 40], fill=(240, 240, 236))
+    ImageDraw.Draw(plain).rectangle([30, 60, 400, 80], fill=(238, 238, 234))
+    two = [("Строка один,", (30, 20, 560, 40)), ("строка два.", (30, 60, 400, 80))]
+    assert ocr.drop_options(plain, two) == two                           # обычная реплика в две строки — целиком
+    monkey(ocr.config, "SKIP_OPTIONS", True)
+    assert not ocr.skip_options_now()
+    with ocr.subs_reading():
+        assert ocr.skip_options_now()
+
+
 def test_netfix(monkey):
     """Рабочий VPN: Python доверяет сертификатам Windows (truststore), проверка сертификатов не отключается."""
     import ssl

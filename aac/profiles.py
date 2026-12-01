@@ -268,6 +268,7 @@ def apply_voice_only(p):
     config.VOICE_ONLY = bool(p.get("voice_only", s.get("voice_only", False)))
     config.VOICE_ONLY_LANG = "en" if p.get("voice_only_lang", s.get("voice_only_lang")) == "en" else "ru"
     config.VOICE_ONLY_SUBS = bool(p.get("voice_only_subs", s.get("voice_only_subs", False)))
+    config.SKIP_OPTIONS = bool(p.get("skip_options", False))
 
 
 def set_voice_only(on=None, lang=None, subs=None):
