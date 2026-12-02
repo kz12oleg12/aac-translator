@@ -31,6 +31,10 @@ FALLBACK = [
 
 state = {"voices": None, "t": 0.0, "model": None, "cool_until": 0.0, "out_until": 0.0, "warned": 0.0, "ok": False}
 _lock = threading.Lock()
+# ElevenLabs пускает лишь несколько запросов одновременно (бесплатный тариф — 2): лишние ждут в очереди,
+# а не получают 429 и не уходят в запасной голос
+MAX_PARALLEL = 2
+_slots = threading.BoundedSemaphore(MAX_PARALLEL)
 
 
 def ready():
@@ -179,7 +183,7 @@ def synth(text, path, voice=None, style=""):
     if now < state["out_until"]:
         raise RuntimeError("символы тарифа ElevenLabs закончились")
     if now < state["cool_until"]:
-        raise RuntimeError("лимит запросов ElevenLabs — пауза")
+        raise RuntimeError("ElevenLabs просит подождать пару секунд")
     text = re.sub(r"(?<=\w)\+|\+(?=[а-яёА-ЯЁ])", "", text or "").strip()
     mdl = model()
     tagged = mdl in TAGGED
@@ -187,8 +191,16 @@ def synth(text, path, voice=None, style=""):
             "voice_settings": {"stability": 0.4 if tagged else 0.45, "similarity_boost": 0.8}}
     if mdl != "eleven_multilingual_v2":
         body["language_code"] = "ru" if not (config.VOICE_ONLY and config.VOICE_ONLY_LANG == "en") else "en"
-    r = requests.post(f"{API}/v1/text-to-speech/{voice or main_voice()}", headers=_h(), json=body,
-                      params={"output_format": "mp3_44100_128"}, timeout=max(25, config.REQUEST_TIMEOUT))
+    r = None
+    for attempt in range(4):                     # «слишком много запросов сразу» — подождать и повторить
+        with _slots:
+            r = requests.post(f"{API}/v1/text-to-speech/{voice or main_voice()}", headers=_h(), json=body,
+                              params={"output_format": "mp3_44100_128"}, timeout=max(25, config.REQUEST_TIMEOUT))
+        if r.status_code != 429 or "quota" in (r.text or ""):
+            break
+        if attempt < 3:
+            time.sleep(0.6 * (attempt + 1))
+    now = time.time()
     if r.status_code == 200 and len(r.content) > 500:
         with open(path, "wb") as f:
             f.write(r.content)
@@ -203,8 +215,9 @@ def synth(text, path, voice=None, style=""):
         state["out_until"] = now + 3600
         raise RuntimeError("символы тарифа ElevenLabs закончились (проверю снова через час)")
     if r.status_code == 429:
-        state["cool_until"] = now + 20
-        raise RuntimeError("лимит запросов ElevenLabs (429)")
+        state["cool_until"] = now + 3
+        why = "сервис перегружен" if "busy" in msg else "слишком много запросов одновременно"
+        raise RuntimeError(f"{why} (429), символы тарифа не закончились")
     if r.status_code in (400, 422) and "model" in msg.lower() and mdl != "eleven_multilingual_v2":
         state["model"] = "eleven_multilingual_v2"           # модель недоступна этому ключу — попроще
         return synth(text, path, voice, style)

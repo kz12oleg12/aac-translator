@@ -3291,6 +3291,20 @@ def test_elevenlabs_tts(monkey):
             assert False
         except RuntimeError as e:
             assert "символы" in str(e)
+    # 429 «слишком много запросов сразу» — короткая пауза и повтор, а не 20 с на запасном голосе
+    tts_eleven.state.update(out_until=0.0, cool_until=0.0)
+    monkey(tts_eleven.time, "sleep", lambda s: None)
+    codes = [429, 429, 200]
+    monkey(tts_eleven.requests, "post", lambda *a, **k: R(codes.pop(0), None, '{"detail":{"status":"too_many_concurrent_requests"}}',
+                                                          b"ID3" + b"x" * 2000))
+    assert os.path.getsize(tts_eleven.synth("Ещё раз", os.path.join(d, "c.mp3"), "v_m")) > 500 and not codes
+    monkey(tts_eleven.requests, "post", lambda *a, **k: R(429, None, '{"detail":{"status":"too_many_concurrent_requests"}}'))
+    try:
+        tts_eleven.synth("И ещё", os.path.join(d, "e.mp3"), "v_m")
+        assert False
+    except RuntimeError as e:
+        assert "одновременно" in str(e) and "не закончились" in str(e)
+    assert tts_eleven.state["cool_until"] - time.time() < 5
     # персонажи: характер → голос из библиотеки
     monkey(voices, "FILE", os.path.join(d, "characters.json"))
     monkey(voices, "_data", {"loaded": True, "chars": {"bram": {"en": "Bram", "ai": "m", "type": "old"}}})
