@@ -31,7 +31,7 @@ PROVIDER_NAMES = {"gemini": "Gemini", "claude": "Claude", "ollama": "Ollama", "m
                   "offline": "Офлайн"}
 
 # пункты меню панели → разделы прежнего окна (пока экран не перенесён на HTML)
-OLD_SECTIONS = {"games": "games", "tr": "tr", "voice": "voice", "hist": "hist", "keys": "keys",
+OLD_SECTIONS = {"games": "games", "tr": "trv", "voice": "trv", "bench": "trv", "hist": "hist", "keys": "keys",
                 "settings": "backup"}
 
 

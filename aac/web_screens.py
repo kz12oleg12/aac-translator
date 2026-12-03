@@ -325,6 +325,16 @@ def _s_bench():
             "cur_editor": config.EDITOR if config.EDITOR_ON else ""}
 
 
+def _s_trv():
+    """«Перевод и голос»: переводчики, озвучка и проверка на одном экране."""
+    from . import editor
+    b, v, t = _s_bench(), _s_voice(), _s_tr()
+    out = {**b, **v, **t}
+    out["flags"] = {**v.get("flags", {}), **t.get("flags", {})}
+    out["editor_name"] = b.get("editor", "")
+    return out
+
+
 def _s_start():
     """Мастер первого запуска: шаги отмечаются сами."""
     from . import hotkeys, profiles, translate

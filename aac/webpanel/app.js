@@ -48,14 +48,15 @@ async function act(name, arg) {
 async function get(url) { try { const r = await fetch(url, {headers: H}); return r.ok ? await r.json() : null; } catch (e) { return null; } }
 
 // ---------- навигация ----------
-const NAV = [["home","Главная"],["games","Игры"],["tr","Переводчики"],["voice","Озвучка"],["bench","Проверка"],["hist","История"],["keys","Клавиши"]];
+const NAV = [["home","Главная"],["games","Игры"],["trv","Перевод и голос"],["hist","История"],["keys","Клавиши"]];
+const TRV = {tr: 1, voice: 1, bench: 1};   // три старых раздела теперь — один экран
 let SCR = "home", SUB = {voice: "voice", game: null, histKind: "Все", histQ: "", charQ: "", charG: "all"};
 function nav() {
-  const cur = {win: "games", gloss: "tr", win_default: "tr"}[SCR] || SCR;
-  $("nav").innerHTML = NAV.map(([id, t]) => `<button class="it" data-go="${id}" title="${t}" ${cur == id ? 'aria-current="page"' : ""}>${svg(id)}<span>${t}</span>${id == "games" ? '<span class="n" id="gcount"></span>' : ""}</button>`).join("");
+  const cur = {win: "games", gloss: "trv", win_default: "trv"}[SCR] || SCR;
+  $("nav").innerHTML = NAV.map(([id, t]) => `<button class="it" data-go="${id}" title="${t}" ${cur == id ? 'aria-current="page"' : ""}>${svg(id == "trv" ? "tr" : id)}<span>${t}</span>${id == "games" ? '<span class="n" id="gcount"></span>' : ""}</button>`).join("");
   $("gear").style.background = SCR == "settings" ? "rgba(88,101,242,.16)" : "";
 }
-function go(s) { SCR = s; nav(); $("main").innerHTML = ""; $("main").dataset.last = "";
+function go(s) { if (TRV[s]) s = "trv"; SCR = s; nav(); $("main").innerHTML = ""; $("main").dataset.last = "";
   $("ttl").textContent = ({home: "Главная", settings: "Настройки", win: "Вид перевода", gloss: "Словарь", win_default: "Вид для новых игр", start: "Начало работы"})[s] || (NAV.find(n => n[0] == s) || ["", ""])[1]; D = null; refresh(true); $("main").scrollTop = 0; }
 
 // ---------- общие клики ----------
@@ -272,7 +273,7 @@ const BENCH_EX = [
   ["Цифры и HP", "Merchant\nThat'll be 250 gold for 3 potions. Each restores 40% HP."],
   ["Варианты ответа", "What is a settlement?\nIs there anything I should remember?\nLeave"],
 ];
-R.bench = () => {
+R.bench = inner => {
   if (!D) return null;
   SUB.bench = SUB.bench || {src: D.src || BENCH_EX[0][1], kind: "subs", sel: null};
   const B = SUB.bench;
@@ -309,9 +310,8 @@ R.bench = () => {
     ${(T.rows || []).length ? `<div class="lst"><div style="display:grid;grid-template-columns:1fr 72px 64px 96px;gap:10px;font-size:12px;color:var(--f);padding-bottom:4px"><span>Связка</span><span style="text-align:right">время</span><span style="text-align:right">оценка</span><span></span></div>${T.rows.map(trow).join("")}</div>
       <span style="font-size:12px;color:var(--f)">Судья — ${esc(T.judge || "нет")}; ${esc(T.source || "")}, ${T.lines} шт. Оценка судьи — ориентир: он может слегка подсуживать «своей» нейросети. Время зависит от сети и нагрузки на сервис.</span>` : ""}
   </div>`;
-  return `<div style="display:flex;flex-direction:column;gap:4px"><h1>Проверка</h1><span class="subt">Проверить всё без игры: целую сцену с персонажами — или свою фразу сразу всеми переводчиками.</span></div>
-  ${scene}
-  ${tune}
+  return (inner ? `<h2 style="font-size:15px">Проверка</h2><span class="subt" style="margin-top:-10px">Меняете настройки слева — проверьте здесь, что получится: перевод, правки редактора, текст для голоса и время.</span>` : `<div style="display:flex;flex-direction:column;gap:4px"><h1>Проверка</h1><span class="subt">Проверить всё без игры: целую сцену с персонажами — или свою фразу сразу всеми переводчиками.</span></div>`) + `
+  ${inner ? "" : scene + tune}
   <h2 style="font-size:15px;padding-top:6px">Своя фраза</h2>
   <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px">
     <span class="lbl">Текст на английском — как в игре: имя говорящего отдельной строкой</span>
@@ -319,10 +319,10 @@ R.bench = () => {
     <textarea class="inp" id="bsrc" rows="4" oninput="SUB.bench.src=this.value" style="height:auto;padding:10px;font-family:inherit;resize:vertical">${esc(B.src)}</textarea>
     <div class="row" style="gap:6px;flex-wrap:wrap"><span class="lbl" style="margin-right:4px">Как</span>${[["subs", "реплика"], ["answers", "варианты ответа"]].map(([k, t]) => `<button class="chip" style="height:30px;${B.kind == k ? "background:var(--acc);color:#fff" : ""}" data-a="bkind" data-k="${k}">${t}</button>`).join("")}</div>
     <div style="display:flex;flex-direction:column;gap:6px"><span class="lbl">Переводчики</span><div class="row" style="gap:6px;flex-wrap:wrap">${D.providers.map(chip).join("")}</div></div>
-    <div class="row"><span class="d" style="flex-grow:1">${D.editor_on ? "ИИ-редактор: " + esc(D.editor) + " — покажу его правки и текст для озвучки" : "ИИ-редактор выключен — включите на странице «Переводчики», чтобы проверить и его"}</span>
+    <div class="row"><span class="d" style="flex-grow:1">${D.editor_on ? "ИИ-редактор: " + esc(D.editor_name || D.editor) + " — покажу его правки и текст для озвучки" : "ИИ-редактор выключен — включите его слева, чтобы проверить и его"}</span>
       <button class="btnp" style="padding:8px 22px" data-a="brun" ${D.busy || !B.sel.length ? "disabled" : ""}>${D.busy ? "Перевожу…" : "Перевести"}</button></div>
   </div>
-  ${D.rows.length ? `<div style="display:flex;flex-direction:column;gap:8px">${D.rows.map(res).join("")}</div>` : ""}`;
+  ${D.rows.length ? `<div style="display:flex;flex-direction:column;gap:8px">${D.rows.map(res).join("")}</div>` : ""}` + (inner ? scene + tune : "");
 };
 HANDLERS.bex = b => { SUB.bench.src = BENCH_EX[+b.dataset.i][1]; if (BENCH_EX[+b.dataset.i][0] == "Варианты ответа") SUB.bench.kind = "answers"; else SUB.bench.kind = "subs"; render(); };
 HANDLERS.bkind = b => { SUB.bench.src = $("bsrc").value; SUB.bench.kind = b.dataset.k; render(); };
@@ -333,8 +333,20 @@ HANDLERS.bsay = b => act("bench_say", {text: b.dataset.t, g: b.dataset.g, k: b.d
 HANDLERS.trun = () => act("tune_run", {providers: SUB.bench.sel, mine: true});
 HANDLERS.tapply = b => act("tune_apply", {tr: b.dataset.tr, ed: b.dataset.ed, tr_name: b.dataset.n});
 
+// ---------- перевод и голос: три раздела на одном экране ----------
+R.trv = () => {
+  if (!D) return null;
+  const tabs = `<div class="tabs" role="tablist"><button data-a="vtab" data-v="voice" ${SUB.voice != "chars" ? 'aria-current="page"' : ""}>Настройки</button><button data-a="vtab" data-v="chars" ${SUB.voice == "chars" ? 'aria-current="page"' : ""}>Персонажи <span style="font-size:12px;color:var(--f)">${(D.chars || []).length}</span></button></div>`;
+  const left = SUB.voice == "chars" ? chars() : R.tr(true) + `<h2 style="font-size:15px;padding-top:10px">Голос</h2>` + R.voice(true);
+  return `<h1>Перевод и голос <span style="font-size:13px;font-weight:400;color:var(--m)">· для всех игр</span></h1>${tabs}
+  <div class="trv">
+    <div class="trv-l">${left}</div>
+    <div class="trv-r">${R.bench(true)}</div>
+  </div>`;
+};
+
 // ---------- переводчики ----------
-R.tr = () => {
+R.tr = inner => {
   if (!D) return null;
   const P = D.providers, name = id => (P.find(p => p.id == id) || {name: id}).name;
   const opts = (cur, skip) => P.filter(p => !skip.includes(p.id)).map(p => `<option value="${p.id}" ${p.id == cur ? "selected" : ""}>${esc(p.name)}${p.need_key && !p.has ? " (нет ключа)" : ""}</option>`).join("");
@@ -349,7 +361,7 @@ R.tr = () => {
     <div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:600">${t}</span><span style="font-size:12px;color:var(--m)">${d}</span></div>
     ${foot ? `<div class="row" style="margin-top:auto;font-size:12px;color:var(--m)"><span style="flex-grow:1">${foot}</span>${footA || ""}</div>` : ""}</div>`; };
   const ed = D.editors, st = D.editor_stats;
-  return `<div style="display:flex;flex-direction:column;gap:4px"><h1>Переводчики</h1><span class="subt">Кто переводит текст. Если основной упрётся в лимит, сразу подхватит запасной.</span></div>
+  return (inner ? `<h2 style="font-size:15px">Перевод</h2><span class="subt" style="margin-top:-10px">Кто переводит текст. Если основной упрётся в лимит, сразу подхватит запасной.</span>` : `<div style="display:flex;flex-direction:column;gap:4px"><h1>Переводчики</h1><span class="subt">Кто переводит текст. Если основной упрётся в лимит, сразу подхватит запасной.</span></div>`) + `
   <div class="card" style="padding:14px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:14px">
     <div style="display:flex;flex-direction:column;gap:6px"><span class="lbl">Основной</span><select class="sel" data-c="pmain">${opts(D.main, [])}</select></div>
     <div style="display:flex;flex-direction:column;gap:6px"><span class="lbl">Запасные — по порядку, если основной упрётся в лимит</span>
@@ -381,10 +393,10 @@ R.tr = () => {
     ${flag("gloss_auto","book","Пополнять словарь","Имена, предметы и места из переводов",`${D.gloss_count} записей`,lnk("открыть",'data-go="gloss"'))}
     ${flag("save_history","hist","История в файл","По файлу на каждый день","папка history",lnk("открыть",'data-a="hfolder"'))}
     ${flag("skip_system","mute","Пропускать системные","Сообщения игры не переводить и не озвучивать")}
-</div>
+</div>` + (inner ? "" : `
   <h2 style="font-size:15px;padding-top:6px">Вид для новых игр</h2>
   <span class="subt" style="margin-top:-10px">Его получает каждая новая игра и режим «Без игры». У игры, которой вы уже настроили вид, он свой — меняется в «Играх».</span>
-  ${styleBlock(D.ds, true)}${extrasCard(D.ds, true)}`;
+  ${styleBlock(D.ds, true)}${extrasCard(D.ds, true)}`);
 };
 HANDLERS.pmain = b => act("provider_main", b.value);
 HANDLERS.fbadd = b => { if (b.value) act("provider_fallbacks", D.fallback.concat([b.value])); };
@@ -426,10 +438,10 @@ function ownDlg(id) {
 }
 
 // ---------- озвучка ----------
-R.voice = () => {
+R.voice = inner => {
   if (!D) return null;
   const tabs = `<div class="tabs" role="tablist"><button data-a="vtab" data-v="voice" ${SUB.voice == "voice" ? 'aria-current="page"' : ""}>Голос</button><button data-a="vtab" data-v="chars" ${SUB.voice == "chars" ? 'aria-current="page"' : ""}>Персонажи <span style="font-size:12px;color:var(--f)">${D.chars.length}</span></button></div>`;
-  return `<h1>Озвучка</h1>${tabs}<div style="height:4px"></div>` + (SUB.voice == "chars" ? chars() : voiceTab());
+  return (inner ? "" : `<h1>Озвучка</h1>${tabs}<div style="height:4px"></div>`) + (SUB.voice == "chars" && !inner ? chars() : voiceTab());
 };
 function voiceTab() {
   const F = D.flags;
