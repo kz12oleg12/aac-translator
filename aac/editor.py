@@ -607,6 +607,19 @@ def _update_scene():
 
 
 def improve(src, draft, kind, on_late=None):
+    """Замер для «Последних реплик» — сам редактор в _improve."""
+    from . import timeline
+    t0 = time.time()
+    was_on = config.EDITOR_ON and ready()
+    res = _improve(src, draft, kind, on_late)
+    if was_on and kind == "subs" and not trivial(draft or ""):
+        dt = time.time() - t0
+        late = res is None and dt >= max(0.0, getattr(config, "EDITOR_WAIT", 99) - 0.05)
+        timeline.mark("ed", dt, name_of(name()) + (" · не успел — показан перевод" if late else ""))
+    return res
+
+
+def _improve(src, draft, kind, on_late=None):
     """Поправить черновик основного переводчика и подготовить текст для озвучки. kind: "subs" или "answers".
     Возвращает исправленный текст, если редактор успел за EDITOR_WAIT с, иначе None (показывайте черновик).
     on_late(текст) — вызовется, если ответ пришёл позже (подменить показанный черновик)."""

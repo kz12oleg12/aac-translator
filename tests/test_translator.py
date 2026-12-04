@@ -3536,6 +3536,31 @@ def test_netfix(monkey):
         truststore.extract_from_ssl()
 
 
+def test_timeline(monkey):
+    """Замер реплики по шагам: считывание, перевод, редактор, показ, голос — и среднее."""
+    from aac import timeline
+    timeline.lines.clear()
+    now = time.time()
+    r = timeline.begin(now - 0.5, now)
+    timeline.mark("ocr", 0.2)
+    timeline.mark("tr", 0.4, "DeepL")
+    timeline.mark("ed", 0.9, "Groq")
+    timeline.end()
+    timeline.mark("tr", 5)                       # после end() — ни к какой реплике не относится
+    timeline.shown(r, "Реналь: Держись\nрядом!")
+    r["shown"] = now + 1.5
+    timeline.voice(r["seen"], 1.1, now + 2.7, "OpenAI")
+    snap = timeline.snapshot()
+    row = snap["rows"][0]
+    assert row["read"] == 0.7 and row["tr"]["dt"] == 0.4 and row["ed"]["note"] == "Groq"
+    assert row["slow"] == "voice" and row["voice"]["at"] == 3.2 and row["shown"] == 2.0
+    assert "/" in row["text"] and snap["avg"]["n"] == 1
+    r2 = timeline.begin(None, now)                # момент появления неизвестен — считаем с отправки
+    assert r2["seen"] == now
+    timeline.end()
+    assert len(timeline.snapshot()["rows"]) == 1  # реплика без показа в список не попадает
+
+
 def test_game_presets(monkey):
     """Пресеты игр: у каждой игры свои области, словарь, персонажи; переключение — по окну на экране."""
     try:

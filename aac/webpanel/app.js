@@ -128,6 +128,7 @@ R.home = () => {
   <div class="card auto"><span class="dot" style="width:10px;height:10px;border-radius:5px;background:${!a.on ? "var(--f)" : a.paused ? "var(--warn)" : "var(--acc)"}"></span>
     <div style="display:flex;flex-direction:column;gap:2px;flex-grow:1"><span class="ttl">Автоперевод</span><span class="sub">${esc(a.sub)}</span></div>
     <span class="key">${esc(K.auto)}</span><button class="btnp${a.on ? "" : " off"}" data-act="auto">${a.on ? "Выключить" : "Включить"}</button></div>
+  ${s.tl && s.tl.length ? `<div class="card" style="padding:10px 14px;display:flex;flex-direction:column;gap:6px"><div class="row"><span class="lbl" style="flex-grow:1">Последняя реплика: ${tlTotal(s.tl[0])}</span><a data-go="trv" style="font-size:12px">подробнее</a></div><div class="tlchips">${tlChips(s.tl[0])}</div></div>` : ""}
   <div class="two">
     <div class="card tc"><div class="row th">${ico("tr", true)}<span class="lbl" style="flex-grow:1">Переводчик</span></div><button class="vbtn" data-go="tr" aria-label="Сменить переводчика"><span>${esc(s.translator.chain.join(" → ") || "Нет ключей")}</span>${svg("end", 14, 2)}</button>${lim(s.limits[0])}</div>
     <div class="card tc"><div class="row th">${ico("spark", s.translator.editor_on)}<span class="lbl" style="flex-grow:1">ИИ-редактор</span>${sw(s.translator.editor_on, 'data-a="hedon" data-sm="1" title="Включить или выключить ИИ-редактор"')}</div>
@@ -333,6 +334,35 @@ HANDLERS.bsay = b => act("bench_say", {text: b.dataset.t, g: b.dataset.g, k: b.d
 HANDLERS.trun = () => act("tune_run", {providers: SUB.bench.sel, mine: true});
 HANDLERS.tapply = b => act("tune_apply", {tr: b.dataset.tr, ed: b.dataset.ed, tr_name: b.dataset.n});
 
+// ---------- замер реплики: считывание → перевод → редактор → голос ----------
+const sec = x => x == null ? "—" : (Math.round(x * 10) / 10).toFixed(1).replace(".", ",") + " с";
+function tlChips(r) {
+  const ch = (id, t, v, note) => `<span class="tlc${r.slow == id ? " slow" : ""}" title="${esc(note || "")}"><b>${t}</b> ${v}${note ? ` <i>${esc(note)}</i>` : ""}</span>`;
+  const out = [ch("read", "Считал", sec(r.read), r.wait > 0.05 ? `ждал строку ${sec(r.wait)} + OCR ${sec(r.ocr)}` : "")];
+  out.push(r.tr ? ch("tr", "Перевод", sec(r.tr.dt), r.tr.note) : `<span class="tlc off"><b>Перевод</b> выкл</span>`);
+  out.push(r.ed ? ch("ed", "Редактор", sec(r.ed.dt), r.ed.note) : `<span class="tlc off"><b>Редактор</b> выкл</span>`);
+  out.push(r.voice ? ch("voice", "Голос", sec(r.voice.synth), r.voice.note) : `<span class="tlc off"><b>Голос</b> —</span>`);
+  return out.join(`<span class="tla">→</span>`);
+}
+function tlTotal(r) {
+  return `на экране через <b>${sec(r.shown)}</b>` + (r.voice ? ` · голос через <b>${sec(r.voice.at)}</b>` : "");
+}
+function tlBar(r) {
+  const p = r.parts, sum = Object.values(p).reduce((a, b) => a + b, 0) || 1;
+  const col = {read: "#8b8b8b", tr: "var(--acc)", ed: "#b28bff", voice: "var(--ok)"};
+  return `<div class="tlbar">${Object.keys(p).filter(k => p[k] > 0).map(k => `<i style="flex:${p[k] / sum};background:${col[k]}"></i>`).join("")}</div>`;
+}
+function tlCard() {
+  const T = D.tl || {rows: []};
+  if (!T.rows.length) return `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:6px"><span style="font-weight:600">Последние реплики из игры</span><span class="subt">Поиграйте — здесь появятся последние реплики и сколько занял каждый шаг: считывание, перевод, ИИ-редактор, голос.</span></div>`;
+  const a = T.avg;
+  return `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+    <div class="row"><span style="font-weight:600;flex-grow:1">Последние реплики из игры</span><span class="lbl">серый — считывание · синий — перевод · фиолетовый — редактор · зелёный — голос</span></div>
+    ${a ? `<div class="tlavg">Среднее за ${a.n}: считывание ${sec(a.read)} · перевод ${sec(a.tr)} · редактор ${sec(a.ed)} · на экране через <b>${sec(a.shown)}</b>${a.voice ? ` · голос через <b>${sec(a.voice)}</b>` : ""}</div>` : ""}
+    ${T.rows.map(r => `<div class="tlrow"><div class="tltx">${esc(r.text)}</div>${tlBar(r)}<div class="tlchips">${tlChips(r)}</div><div class="lbl">${tlTotal(r)}</div></div>`).join("")}
+  </div>`;
+}
+
 // ---------- перевод и голос: три раздела на одном экране ----------
 R.trv = () => {
   if (!D) return null;
@@ -341,7 +371,7 @@ R.trv = () => {
   return `<h1>Перевод и голос <span style="font-size:13px;font-weight:400;color:var(--m)">· для всех игр</span></h1>${tabs}
   <div class="trv">
     <div class="trv-l">${left}</div>
-    <div class="trv-r">${R.bench(true)}</div>
+    <div class="trv-r">${tlCard()}${R.bench(true)}</div>
   </div>`;
 };
 

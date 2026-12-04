@@ -101,6 +101,7 @@ def state():
         "version": config.VERSION,
         "update": getattr(getattr(app, "panel", None), "update_version", None) if app else None,
         "auto": {"on": on, "paused": paused, "sub": sub},
+        "tl": _safe(lambda: __import__("aac.timeline", fromlist=["x"]).snapshot(1)["rows"], []),
         "game": {"name": _clean(profiles.name()) if core.active_profile else None,
                  "running": _safe(profiles.is_running, False), "free": _safe(profiles.is_free, False),
                  "icon": _icon(core.active_profile)},

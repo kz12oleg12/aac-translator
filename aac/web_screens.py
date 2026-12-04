@@ -332,6 +332,8 @@ def _s_trv():
     out = {**b, **v, **t}
     out["flags"] = {**v.get("flags", {}), **t.get("flags", {})}
     out["editor_name"] = b.get("editor", "")
+    from . import timeline
+    out["tl"] = timeline.snapshot(10)
     return out
 
 

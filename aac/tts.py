@@ -1182,6 +1182,11 @@ class _Neural:
             return False
         if i == 0:
             now = time.time()
+            try:
+                from . import timeline
+                timeline.voice(job["seen"], t_synth - job["t0"], now, voice_title())
+            except Exception:
+                pass
             msg = (f"🔊 голос через {now - job['t0']:.1f} с после перевода: синтез {t_synth - job['t0']:.1f} с, "
                    f"запуск звука {now - t_synth:.1f} с")
             if job["faster"]:

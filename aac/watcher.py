@@ -331,9 +331,19 @@ class Watcher:
                 core.events.put(("busy", (self.name, True)))
                 self.working.set()
                 from . import ocr as _ocr
+                from . import timeline
+                tl = timeline.begin(getattr(self, "_seen_at", None), time.time()) if self.show_event == "text" else None
+                t_call = time.time()
                 with _ocr.subs_reading(self.show_event == "text"):
                     text, err = (translate.subs_text(img, prompt) if self.show_event == "text"
                                  else translate.safe_translate(img, prompt))
+                if tl is not None:
+                    st = tl["steps"]
+                    if "tr" not in st and not config.VOICE_ONLY and text:
+                        # перевод по картинке нейросетью: распознавание и перевод — одним запросом
+                        rest = time.time() - t_call - st.get("ocr", {}).get("dt", 0) - st.get("ed", {}).get("dt", 0)
+                        timeline.mark("tr", rest, translate.provider_title(config.PROVIDER))
+                    timeline.end()
                 self.working.clear()
                 core.events.put(("busy", (self.name, False)))
                 if err == "rate":
@@ -356,8 +366,11 @@ class Watcher:
                         if self.show_event == "text":
                             core.last_line = (text, orig)       # для клавиши «повторить реплику»
                         history.history_add(self.name, orig, text)
+                        if tl is not None:
+                            timeline.shown(tl, text)
                         if self.show_event == "text":
-                            tts.speak_subtitle_once(text, getattr(self, "_seen_at", None), orig)   # только субтитры
+                            tts.speak_subtitle_once(text, tl["seen"] if tl is not None else getattr(self, "_seen_at", None),
+                                                    orig)   # только субтитры
                         if self.on_text:
                             self.on_text(text)
                     shown = text

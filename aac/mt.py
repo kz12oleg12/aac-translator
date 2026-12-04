@@ -198,6 +198,9 @@ def ask_ocr_mt(name, img, prompt):
     if is_answers:
         out = out[:8]  # вариантов ответа в игре не бывает больше
         out = [f"{i}. {ln.lstrip('0123456789.) ')}" for i, ln in enumerate(out, 1)]
+    from . import timeline
+    timeline.mark("ocr", t_ocr)
+    timeline.mark("tr", time.time() - t0 - t_ocr, "кэш" if from_cache else ui_panel.PROVIDER_NAMES.get(name, name))
     core.stats["last"] = (f"{time.strftime('%H:%M:%S')} · OCR {t_ocr:.2f} с + перевод "
                      f"{time.time() - t0 - t_ocr:.2f} с · " + ("из кэша (0 запросов)" if from_cache
                                                  else ui_panel.PROVIDER_NAMES.get(name, name)))

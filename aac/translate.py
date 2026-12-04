@@ -79,6 +79,8 @@ def ask_ocr_ai(name, img, prompt):
     t0 = time.time()
     lines = ocr.ocr_lines(img)
     t_ocr = time.time() - t0
+    from . import timeline
+    timeline.mark("ocr", t_ocr)
     if not lines:
         return "НЕТ_ТЕКСТА"
     src = "\n".join(lines)
@@ -98,18 +100,21 @@ def ask_ocr_ai(name, img, prompt):
             del dialogue_history[:-config.HISTORY_LINES]
         core.stats["last"] = f"{time.strftime('%H:%M:%S')} · OCR {t_ocr:.2f} с + перевод из кэша (0 запросов)"
         core.events.put(("panel", None))
+        timeline.mark("tr", 0, "кэш")
         return cached
     if is_tooltip:   # подсказка — без истории диалога
         text_prompt = config.TEXT_TOOLTIP_PROMPT.replace("{context}", gl).replace("{text}", src)
     else:
         tpl = config.TEXT_ANSWERS_PROMPT if is_answers else config.TEXT_PROMPT
         text_prompt = tpl.replace("{context}", _history_context() + gl + hint).replace("{text}", src)
+    t_tr = time.time()
     if base == "claude":
         out = llm.ask_claude(None, text_prompt)
     elif base in llm.OPENAI_COMPAT:
         out = llm.ask_openai_compat(base, None, text_prompt)
     else:
         out = llm.ask_gemini(None, text_prompt)
+    timeline.mark("tr", time.time() - t_tr, provider_title(name))
     out = (out or "").strip()
     if out and "НЕТ_ТЕКСТА" not in out:
         try:
@@ -122,6 +127,14 @@ def ask_ocr_ai(name, img, prompt):
     core.stats["last"] = f"OCR {t_ocr:.2f} с + " + core.stats["last"]
     core.events.put(("panel", None))
     return out
+
+
+def provider_title(name):
+    try:
+        from . import ui_panel
+        return ui_panel.PROVIDER_NAMES.get(name, name)
+    except Exception:
+        return name
 
 
 def ask_text(prompt):
@@ -258,6 +271,8 @@ def voice_only_text(img):
         return None, None
     text = re.sub(r"[ \t]+/[ \t]+", "\n", "\n".join(lines))
     history._last_src[threading.get_ident()] = text
+    from . import timeline
+    timeline.mark("ocr", time.time() - t0)
     core.stats["last"] = f"{time.strftime('%H:%M:%S')} · OCR {time.time() - t0:.2f} с · только озвучка, без перевода"
     core.events.put(("panel", None))
     if config.SHOW_OCR_IN_LOG:
