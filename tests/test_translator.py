@@ -2236,6 +2236,14 @@ def test_test_scene(monkey):
         from aac import game as _g
         monkey(_g.config, "GAMES_ONLY", True)
         assert not _g.no_game() and profiles.is_running() and _g.game_active.is_set(), "сцена — как запущенная игра"
+        # открыли сцену из панели (на экране — панель или другое окно): перевод и голос не встают на паузу
+        _g.game_active.clear()
+        for fn in ("follow_foreground", "detect_new_game", "scan_running", "check_fullscreen"):
+            monkey(_g, fn, lambda: None)
+        monkey(_g, "foreground_exe", lambda: ("chrome.exe", 4242))
+        app.sync_region_frames = lambda: None
+        _aw.App._check_game_focus(app)
+        assert _g.game_active.is_set(), "сцена не на паузе «вы не в игре»"
         sc.close()
         assert c.active_profile is None and not c.test_scene and not c.auto_on.is_set()
     finally:

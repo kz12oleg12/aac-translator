@@ -149,6 +149,11 @@ class App:
             tray.notify(f"{name}: переводы не видны",
                         "Игра в полноэкранном режиме. Выберите в её настройках «Оконный без рамки» (Borderless).")
         watch = config.GAMES_ONLY or (config.PAUSE_OUTSIDE_GAME and game.game_exe)
+        if core.test_scene:
+            # «Тестовая сцена» — сама себе игра: клик по панели или другому окну не ставит перевод и голос на паузу
+            if not game.game_active.is_set():
+                game.game_active.set()
+            return
         if not (watch and core.auto_on.is_set()):
             if not game.game_active.is_set():
                 game.game_active.set()
