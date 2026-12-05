@@ -341,7 +341,8 @@ function tlChips(r) {
   const out = [ch("read", "Считал", sec(r.read), r.wait > 0.05 ? `ждал строку ${sec(r.wait)} + OCR ${sec(r.ocr)}` : "")];
   out.push(r.tr ? ch("tr", "Перевод", sec(r.tr.dt), r.tr.note) : `<span class="tlc off"><b>Перевод</b> выкл</span>`);
   out.push(r.ed ? ch("ed", "Редактор", sec(r.ed.dt), r.ed.note) : `<span class="tlc off"><b>Редактор</b> выкл</span>`);
-  out.push(r.voice ? ch("voice", "Голос", sec(r.voice.synth), r.voice.note) : `<span class="tlc off"><b>Голос</b> —</span>`);
+  const vn = r.voice && r.voice.note ? r.voice.note.replace(/\s+[-—–]\s+[^(]*/, " ").replace(/\s*\(([^)]*)\)\s*$/, " · $1").trim() : "";
+  out.push(r.voice ? ch("voice", "Голос", sec(r.voice.synth), vn) : `<span class="tlc off"><b>Голос</b> —</span>`);
   return out.join(`<span class="tla">→</span>`);
 }
 function tlTotal(r) {
@@ -356,8 +357,8 @@ function tlCard() {
   const T = D.tl || {rows: []};
   if (!T.rows.length) return `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:6px"><span style="font-weight:600">Последние реплики из игры</span><span class="subt">Поиграйте — здесь появятся последние реплики и сколько занял каждый шаг: считывание, перевод, ИИ-редактор, голос.</span></div>`;
   const a = T.avg;
-  return `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px">
-    <div class="row"><span style="font-weight:600;flex-grow:1">Последние реплики из игры</span><span class="lbl">серый — считывание · синий — перевод · фиолетовый — редактор · зелёный — голос</span></div>
+  return `<div class="card tlcard" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+    <div style="display:flex;flex-direction:column;gap:4px"><span style="font-weight:600">Последние реплики из игры</span><span class="lbl" style="white-space:normal">серый — считывание · синий — перевод · фиолетовый — редактор · зелёный — голос</span></div>
     ${a ? `<div class="tlavg">Среднее за ${a.n}: считывание ${sec(a.read)} · перевод ${sec(a.tr)} · редактор ${sec(a.ed)} · на экране через <b>${sec(a.shown)}</b>${a.voice ? ` · голос через <b>${sec(a.voice)}</b>` : ""}</div>` : ""}
     ${T.rows.map(r => `<div class="tlrow"><div class="tltx">${esc(r.text)}</div>${tlBar(r)}<div class="tlchips">${tlChips(r)}</div><div class="lbl">${tlTotal(r)}</div></div>`).join("")}
   </div>`;
